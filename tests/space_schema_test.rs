@@ -6,7 +6,7 @@
 // `space_publish_pending` stay OUT of it (a pull cursor, a purge intent and a
 // publication owed are device-local).
 
-use flowflow::infrastructure::persistence::Database;
+use flowflow::infrastructure::persistence::{current_schema_version, Database};
 
 fn table_columns(db: &Database, table: &str) -> Vec<String> {
     let conn = db.conn();
@@ -40,7 +40,11 @@ fn rewind_to_v25(db: &Database) {
          ALTER TABLE chunks DROP COLUMN embed_profile;
          ALTER TABLE pending_transcriptions DROP COLUMN done_ms;
          ALTER TABLE pending_transcriptions DROP COLUMN words_json;
-         ALTER TABLE note_audio_words DROP COLUMN chapters_json;
+         DROP TRIGGER IF EXISTS trg_sync_note_audio_words_ai;
+         DROP TRIGGER IF EXISTS trg_sync_note_audio_words_au;
+         DROP TABLE note_audio_chapters;
+         ALTER TABLE note_audio_words DROP COLUMN author_device;
+         ALTER TABLE note_audio_words RENAME COLUMN id TO audio_id;
          DELETE FROM _migrations WHERE version >= 26;",
     )
     .unwrap();
@@ -84,7 +88,7 @@ fn recent_space_migrations_apply_on_a_v25_file() {
         .conn()
         .query_row("SELECT MAX(version) FROM _migrations", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(head, 34);
+    assert_eq!(head, current_schema_version());
 }
 
 // A device that consumed space pages before threads existed holds a cursor
@@ -102,7 +106,11 @@ fn v29_rewinds_every_space_cursor_once() {
                 "UPDATE spaces SET cursor = 27, last_pull_at = 'earlier';
                  ALTER TABLE pending_transcriptions DROP COLUMN done_ms;
                  ALTER TABLE pending_transcriptions DROP COLUMN words_json;
-                 ALTER TABLE note_audio_words DROP COLUMN chapters_json;
+                 DROP TRIGGER IF EXISTS trg_sync_note_audio_words_ai;
+                 DROP TRIGGER IF EXISTS trg_sync_note_audio_words_au;
+                 DROP TABLE note_audio_chapters;
+                 ALTER TABLE note_audio_words DROP COLUMN author_device;
+                 ALTER TABLE note_audio_words RENAME COLUMN id TO audio_id;
                  DELETE FROM _migrations WHERE version >= 29;",
             )
             .unwrap();
