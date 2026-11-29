@@ -1,6 +1,6 @@
 ---
 import { section } from "../lib/i18n";
-import { macDownloadUrl, appStoreUrl, externalLinkAttrs } from "../lib/links";
+import CtaButtons from "./CtaButtons.astro";
 
 interface Props {
   lang: string;
@@ -8,27 +8,62 @@ interface Props {
 
 const { lang } = Astro.props;
 const t = section(lang, "footer");
-const storeUrl = appStoreUrl(lang);
 ---
 
-<section class="container relative pt-40 pb-25 text-center">
+<section id="finale" class="container relative pt-40 pb-25 text-center">
   <h2
-    class="reveal text-[clamp(42px,7.4vw,96px)] leading-[0.98] tracking-[-0.037em] text-ink"
+    class="text-[clamp(42px,7.4vw,96px)] leading-[0.98] tracking-[-0.037em] font-semibold text-ink"
   >
-    {t.finale.lead}<br /><em
-      class="font-serif font-normal italic text-orange-dark"
-      >{t.finale.accent}</em
+    {t.finale.lead}<br /><em class="voice-word"
+      >{t.finale.accent}<canvas
+        data-wave="bars"
+        data-speed="2.4"
+        aria-hidden="true"></canvas></em
     >
   </h2>
-  <div class="hero-ctas reveal mt-10" data-d="1">
-    <a class="btn-primary" href={macDownloadUrl} {...externalLinkAttrs}>
-      {t.finale.ctaPrimary}
-    </a>
-    <a class="btn-ghost" href={storeUrl} {...externalLinkAttrs}>
-      {t.finale.ctaGhost}
-    </a>
-  </div>
-  <p class="reveal mt-4 text-[12.5px] text-stone-400" data-d="2">
+  <CtaButtons lang={lang} />
+  <p class="mt-4 text-[13px]">
     {t.finale.note}
   </p>
+  <img
+    class="edge-mascot-left"
+    src="/brand/mascot-sticker.webp"
+    alt=""
+    width="176"
+    height="176"
+    loading="lazy"
+    decoding="async"
+  />
 </section>
+
+<style>
+  .edge-mascot-left {
+    display: none;
+  }
+
+  @media (min-width: 1280px) {
+    .edge-mascot-left {
+      position: absolute;
+      top: 46%;
+      left: calc((100% - 100vw) / 2 - 48px);
+      display: block;
+      width: 176px;
+      height: 176px;
+      rotate: 14deg;
+      animation: peek-left 5s ease-in-out infinite;
+      pointer-events: none;
+    }
+  }
+
+  @keyframes peek-left {
+    50% {
+      transform: translateX(12px) rotate(-4deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .edge-mascot-left {
+      animation: none;
+    }
+  }
+</style>

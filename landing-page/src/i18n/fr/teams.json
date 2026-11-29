@@ -1,0 +1,25 @@
+{
+  "h2Lead": "Toi, ton équipe, ton agent",
+  "h2Accent": "Un seul espace",
+  "sub": "Invite ton équipe et ton agent Hermes dans un espace : ils voient ses notes, rien d'autre. Tu retires l'accès quand tu veux.",
+  "solo": {
+    "title": "Tu testes seul",
+    "body": "L'app, tes clés, ton rythme. Sans compte, et le code est ouvert.",
+    "points": ["Gratuite pour l'instant", "iPhone et Mac", "Open source"],
+    "cta": "Télécharger",
+    "stub": "Sans compte"
+  },
+  "guided": {
+    "title": "Je t'accompagne",
+    "body": "Mirko et son agent rejoignent ton espace pour voir ce que tu peux déléguer.",
+    "points": [
+      "Espaces et partage",
+      "Agents vérifiés et connecteurs",
+      "Chaque action attend ta confirmation"
+    ],
+    "cta": "Prendre rendez-vous",
+    "stub": "30 min offertes"
+  },
+  "unsureTitle": "Un accompagnement sur mesure",
+  "unsureText": "30 minutes pour cerner ton besoin. L'offre se bâtit avec toi, et je reste en soutien."
+}

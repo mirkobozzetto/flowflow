@@ -1,0 +1,25 @@
+{
+  "h2Lead": "You, your team, your agent",
+  "h2Accent": "One shared space",
+  "sub": "Invite your team and your Hermes agent into a space: they see its notes, nothing else. You remove access whenever you like.",
+  "solo": {
+    "title": "Try it yourself",
+    "body": "The app, your keys, your pace. No account needed, and the code is open.",
+    "points": ["Free for now", "iPhone and Mac", "Open source"],
+    "cta": "Download",
+    "stub": "No account"
+  },
+  "guided": {
+    "title": "I'll help you start",
+    "body": "Mirko and his agent join your space to see what you can hand off.",
+    "points": [
+      "Spaces and sharing",
+      "Verified agents and connectors",
+      "Every action waits for your approval"
+    ],
+    "cta": "Book a call",
+    "stub": "30 min on us"
+  },
+  "unsureTitle": "Tailored support",
+  "unsureText": "30 minutes to scope your needs. We shape the offer together, and I stay on as your support."
+}
