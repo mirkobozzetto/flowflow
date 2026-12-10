@@ -10,6 +10,7 @@ pub mod agent_run;
 pub mod agent_selections;
 pub mod ai;
 pub mod approvals;
+pub mod audio_import;
 pub mod authorship;
 pub mod backup;
 pub mod chain;

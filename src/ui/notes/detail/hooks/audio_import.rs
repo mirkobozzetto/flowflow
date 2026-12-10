@@ -1,6 +1,9 @@
+use crate::application::audio_import::keep_imported_audio;
 use crate::application::transcription_manager::TranscriptionManager;
 use crate::domain::NewTextNote;
+use crate::infrastructure::audio;
 use crate::infrastructure::persistence::Database;
+use crate::infrastructure::platform::device_log;
 use crate::ui::notes::menu::import_audio_file;
 use crate::ui::AppState;
 use dioxus::prelude::*;
@@ -60,8 +63,25 @@ pub fn use_audio_import(
                     current
                 }
             };
-            // An imported file is not a kept clip: no `note_audios` row.
-            manager.enqueue(target_id, path, None);
+            let owned = cfg!(target_os = "ios");
+            let audio_dir = std::path::PathBuf::from(audio::output_dir());
+            match keep_imported_audio(&db, &target_id, &path, owned, &audio_dir)
+            {
+                Ok((clip, kept)) => {
+                    device_log(&format!(
+                        "[import] audio kept as clip {} of note {target_id}",
+                        clip.id
+                    ));
+                    app.notes_version.set((app.notes_version)() + 1);
+                    manager.enqueue(target_id, kept, Some(clip.id));
+                }
+                Err(e) => {
+                    device_log(&format!(
+                        "[import] audio not kept, transcribing only: {e}"
+                    ));
+                    manager.enqueue(target_id, path, None);
+                }
+            }
         });
     });
 }

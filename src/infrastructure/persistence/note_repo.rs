@@ -272,6 +272,16 @@ impl Database {
             rusqlite::params![transcript.text(), audio_id],
         )
         .map_err(|e| format!("Update transcription: {e}"))?;
+        // An imported m4a or mp3 is stored before its length is known.
+        let spoken_ms = transcript.words.iter().map(|w| w.end_ms).max();
+        if let Some(ms) = spoken_ms.filter(|ms| *ms > 0) {
+            tx.execute(
+                "UPDATE note_audios SET duration_secs = ?1
+                 WHERE id = ?2 AND COALESCE(duration_secs, 0) <= 0",
+                rusqlite::params![f64::from(ms) / 1000.0, audio_id],
+            )
+            .map_err(|e| format!("Update audio duration: {e}"))?;
+        }
 
         if transcript.has_timings() {
             let words_json = serde_json::to_string(&transcript.words)

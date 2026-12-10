@@ -52,14 +52,14 @@ fn an_imported_file_becomes_a_kept_clip_of_the_note() {
 
     assert!(kept.starts_with(&audio_dir), "{kept:?}");
     assert!(kept.exists());
-    assert!(picked.exists(), "a file picked on the Mac stays where it was");
+    assert!(
+        picked.exists(),
+        "a file picked on the Mac stays where it was"
+    );
     let clips = db.list_audios(&note_id).unwrap();
     assert_eq!(clips.len(), 1);
     assert_eq!(clips[0].id, clip.id);
-    assert_eq!(
-        Path::new(&clips[0].file_path).file_name(),
-        kept.file_name()
-    );
+    assert_eq!(Path::new(&clips[0].file_path).file_name(), kept.file_name());
     assert_eq!(clips[0].duration_secs, Some(f64::from(WAV_SECONDS)));
 }
 
