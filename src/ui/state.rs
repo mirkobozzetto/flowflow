@@ -3,6 +3,7 @@ use crate::application::hermes_chat::{
     HermesError, ModelOptions, Skill as HermesSkill,
 };
 use crate::application::hermes_message::Attachment as HermesAttachment;
+use crate::application::summary_jobs::SummaryRuns;
 use crate::application::transcription_manager::Job;
 use crate::domain::Attachment;
 use crate::domain::ChatScope;
@@ -174,6 +175,7 @@ pub struct AppState {
     pub ai_consent: Signal<Option<bool>>,
     pub current_lang: Signal<String>,
     pub transcription_jobs: Signal<HashMap<String, VecDeque<Job>>>,
+    pub summary_runs: Signal<SummaryRuns>,
     pub transcription_done_badge: Signal<usize>,
     pub audio_import_requested: Signal<bool>,
     pub sync_data_version: Signal<u64>,
@@ -260,6 +262,7 @@ impl AppState {
             ai_consent: Signal::new(consent),
             current_lang: Signal::new(lang),
             transcription_jobs: Signal::new(HashMap::new()),
+            summary_runs: Signal::new(HashMap::new()),
             transcription_done_badge: Signal::new(0),
             audio_import_requested: Signal::new(false),
             sync_data_version: Signal::new(0),

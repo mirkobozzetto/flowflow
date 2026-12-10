@@ -43,6 +43,7 @@ pub mod share_inbox;
 pub mod sharing;
 pub mod space;
 pub mod summary;
+pub mod summary_jobs;
 pub mod tagging;
 pub mod titling;
 pub mod tools;

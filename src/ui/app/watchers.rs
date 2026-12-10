@@ -1,4 +1,5 @@
 use crate::application::note_persistence::append_transcription_to_note;
+use crate::application::summary_jobs::SummaryJobs;
 use crate::application::transcription_manager::{
     job_needs_screen_on, JobStatus, TranscriptionManager,
 };
@@ -69,6 +70,24 @@ pub fn use_transcription_watcher(
                     700,
                 ))
                 .await;
+            }
+        }
+    });
+}
+
+/// Mirrors the summaries running or failed into the app, for the note and its
+/// card in the list.
+pub fn use_summary_watcher(jobs: SummaryJobs, app: AppState) {
+    use_future(move || {
+        let mut runs = jobs.subscribe();
+        let mut app = app;
+        async move {
+            loop {
+                let snap = runs.borrow_and_update().clone();
+                app.summary_runs.set(snap);
+                if runs.changed().await.is_err() {
+                    return;
+                }
             }
         }
     });

@@ -1,9 +1,11 @@
 use crate::application::i18n::t;
-use crate::application::summary::summarize_note;
-use crate::domain::summary::{source_hash, Moment, Summary, SummaryItem};
+use crate::application::summary_jobs::{SummaryJobs, SummaryRun};
+use crate::domain::summary::{
+    source_hash, worth_summarizing, Moment, Summary, SummaryItem,
+};
 use crate::infrastructure::audio;
 use crate::infrastructure::persistence::Database;
-use crate::infrastructure::platform::{device_log, haptic};
+use crate::infrastructure::platform::haptic;
 use crate::ui::icons::*;
 use crate::ui::kit;
 use crate::ui::notes::playback::{NotePlayer, Playback};
@@ -70,7 +72,7 @@ fn playback_at(
     })
 }
 
-/// "Résumer la réunion" under the tags of a recorded note, then the summary
+/// "Résumer la réunion" under the tags of a long enough note, then the summary
 /// kept with it, folded to two lines.
 #[component]
 pub fn SummaryCard(
@@ -82,8 +84,8 @@ pub fn SummaryCard(
     let app: AppState = use_context();
     let db: Signal<Arc<Database>> = use_context();
     let lang = (app.current_lang)();
+    let jobs: SummaryJobs = use_context();
     let mut version = use_signal(|| 0u32);
-    let mut busy = use_signal(|| false);
     let mut error: Signal<Option<String>> = use_signal(|| None);
     let mut open = use_signal(|| false);
     let mut menu = use_signal(|| false);
@@ -94,54 +96,36 @@ pub fn SummaryCard(
         let _ = audios_version();
         !id.is_empty() && db().has_any_audio(&id)
     });
-    // A summary made or removed on another device arrives with the notes.
+    let run =
+        use_memo(move || (app.summary_runs)().get(&local_note_id()).cloned());
+    let busy = move || run() == Some(SummaryRun::Running);
+    // A summary made or removed on another device arrives with the notes; one
+    // made here arrives when its run leaves `summary_runs`.
     let summary = use_memo(move || {
         let id = local_note_id();
         let _ = version();
         let _ = (app.notes_version)();
+        let _ = (app.summary_runs)();
         (!id.is_empty())
             .then(|| db().summary_for_note(&id))
             .flatten()
     });
 
     let summarize = use_callback(move |_: ()| {
-        if busy() {
-            return;
-        }
-        busy.set(true);
         error.set(None);
-        let id = local_note_id();
-        let body = content();
-        let lang = (app.current_lang)();
-        spawn(async move {
-            match summarize_note(&db(), &id, &body, &lang).await {
-                Ok(s) => {
-                    device_log(&format!(
-                        "[summary] {id}: {} points, {} decisions, {} actions, {} questions ({})",
-                        s.body.key_points.len(),
-                        s.body.decisions.len(),
-                        s.body.actions.len(),
-                        s.body.questions.len(),
-                        s.model
-                    ));
-                    version += 1;
-                }
-                Err(e) => {
-                    device_log(&format!("[summary] {id}: {e}"));
-                    error.set(Some(e.to_string()));
-                }
-            }
-            busy.set(false);
-        });
+        jobs.start(db(), &local_note_id(), content(), (app.current_lang)());
     });
 
-    if !recorded() || (summary.read().is_none() && content().trim().is_empty())
-    {
+    if summary.read().is_none() && !worth_summarizing(&content(), recorded()) {
         return rsx! {};
     }
 
+    let failed = match run() {
+        Some(SummaryRun::Failed(e)) => Some(e),
+        _ => error(),
+    };
     let error_box = rsx! {
-        if let Some(e) = error() {
+        if let Some(e) = failed {
             div { class: "mb-2 px-3 py-2 bg-ios-red/10 rounded-lg text-xs text-stone-600", "{e}" }
         }
     };
@@ -151,8 +135,10 @@ pub fn SummaryCard(
             &lang,
             if busy() {
                 "summary-busy"
-            } else {
+            } else if recorded() {
                 "summary-action"
+            } else {
+                "summary-action-note"
             },
         );
         return rsx! {

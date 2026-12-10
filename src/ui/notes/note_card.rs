@@ -1,4 +1,5 @@
 use crate::application::i18n::t;
+use crate::application::summary_jobs::SummaryRun;
 use crate::domain::Note;
 use crate::infrastructure::persistence::Database;
 use crate::ui::icons::{IconArrowUpRight, IconBell};
@@ -36,6 +37,7 @@ pub fn NoteCard(note: Note) -> Element {
     let date = &note.created_at[..10];
     let _ = (app.notes_version)();
     let has_audio = db().has_any_audio(&note.id);
+    let summary_run = (app.summary_runs)().get(&note.id).cloned();
     let active_reminders: Vec<_> = db()
         .reminders_for_note(&note.id)
         .into_iter()
@@ -154,6 +156,19 @@ pub fn NoteCard(note: Note) -> Element {
                         "{author}"
                     }
                 }
+            }
+            match summary_run {
+                Some(SummaryRun::Running) => rsx! {
+                    p {
+                        class: "mt-1 text-ios-orange-dark text-xs font-medium",
+                        style: "animation: pulseSoft 1.2s ease-in-out infinite;",
+                        {t(&lang, "summary-busy")}
+                    }
+                },
+                Some(SummaryRun::Failed(_)) => rsx! {
+                    p { class: "mt-1 text-ios-red text-xs font-medium", {t(&lang, "summary-failed")} }
+                },
+                None => rsx! {},
             }
             if let Some(ref due) = reminder_due {
                 div { class: "flex items-center gap-1 mt-1 text-ios-orange-dark text-xs font-medium",
