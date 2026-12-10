@@ -1,9 +1,12 @@
 use super::bar::ReadingBar;
 use super::heading::ChapterHeading;
+use super::pending::PendingBar;
 use super::scrubber::NoteScrubber;
 use super::{ChapterMark, TimedClip, TEXT_SEGMENT};
 use crate::application::chapters::generate_text_chapters;
-use crate::domain::reading::text_paragraphs;
+use crate::domain::reading::{
+    text_paragraphs, ChaptersAttempt, ChaptersStatus,
+};
 use crate::domain::summary::source_hash;
 use crate::infrastructure::persistence::Database;
 use crate::infrastructure::platform::device_log;
@@ -36,10 +39,14 @@ pub fn TextReading(
     });
     let no_clips = use_memo(Vec::<TimedClip>::new);
 
-    // Made once per text: on the first opening, then after an edit. Not tied
-    // to this view, so leaving the note does not throw the answer away.
+    // Made once per text: on the first opening, after an edit, or on a retry.
+    // Not tied to this view, so leaving the note does not throw the answer
+    // away.
     let mut tried = use_signal(HashSet::<String>::new);
+    let mut attempt = use_signal(ChaptersAttempt::default);
+    let mut retries = use_signal(|| 0u32);
     use_effect(move || {
+        let _ = retries();
         let id = local_note_id();
         let h = hash();
         if id.is_empty()
@@ -62,10 +69,21 @@ pub fn TextReading(
                         *v += 1;
                     }
                 }
-                Err(e) => device_log(&format!("[chapters] {id}: {e}")),
+                Err(e) => {
+                    device_log(&format!("[chapters] {id}: {e}"));
+                    if let Ok(mut a) = attempt.try_write() {
+                        a.failed(&h);
+                    }
+                }
             }
         });
     });
+    let retry = move |_| {
+        attempt.write().retry();
+        tried.write().remove(&*hash.peek());
+        retries += 1;
+    };
+    let status = attempt.read().status(&hash(), chapters.read().is_some());
 
     let paragraphs = paragraphs.read();
     let marks: Rc<[ChapterMark]> = chapters
@@ -87,9 +105,14 @@ pub fn TextReading(
     let with_bar = !marks.is_empty();
 
     rsx! {
-        if with_bar {
-            ReadingBar { marks: marks.clone(), clips: no_clips, player }
-            NoteScrubber { marks: marks.clone() }
+        match status {
+            ChaptersStatus::Ready if with_bar => rsx! {
+                ReadingBar { marks: marks.clone(), clips: no_clips, player }
+                NoteScrubber { marks: marks.clone() }
+            },
+            ChaptersStatus::Ready => rsx! {},
+            ChaptersStatus::Making => rsx! { PendingBar { failed: false, on_retry: retry } },
+            ChaptersStatus::Failed => rsx! { PendingBar { failed: true, on_retry: retry } },
         }
         div { class: if with_bar { "mt-2" } else { "mt-4" },
             for (i, text) in paragraphs.iter().enumerate() {

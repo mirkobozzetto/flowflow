@@ -146,6 +146,42 @@ pub const TEXT_READING_MIN_CHARS: usize = 3_000;
 
 const SENTENCE_ENDS: &[char] = &['.', '!', '?', '\u{2026}'];
 
+/// Where a note's chapters stand, for the pill over its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChaptersStatus {
+    Making,
+    Ready,
+    Failed,
+}
+
+/// The last failed try, by the fingerprint of the text it was made for: an
+/// edited text gets a fresh try instead of the old failure.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChaptersAttempt {
+    failed_for: Option<String>,
+}
+
+impl ChaptersAttempt {
+    pub fn failed(&mut self, source_hash: &str) {
+        self.failed_for = Some(source_hash.to_string());
+    }
+
+    pub fn retry(&mut self) {
+        self.failed_for = None;
+    }
+
+    /// `kept`: chapters are stored for the text `source_hash` fingerprints.
+    pub fn status(&self, source_hash: &str, kept: bool) -> ChaptersStatus {
+        if kept {
+            ChaptersStatus::Ready
+        } else if self.failed_for.as_deref() == Some(source_hash) {
+            ChaptersStatus::Failed
+        } else {
+            ChaptersStatus::Making
+        }
+    }
+}
+
 /// The paragraphs of a text without timings: the ones it was written with,
 /// a long one cut at the first sentence end past `TEXT_PARAGRAPH_WORDS`
 /// words, or at twice that when no sentence ends. A pasted transcript is
