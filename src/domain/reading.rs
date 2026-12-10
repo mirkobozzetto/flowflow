@@ -221,7 +221,8 @@ pub fn align_timings(body: &[&str], heard: &[Word]) -> Vec<Word> {
                 let next_agrees = bi + 1 >= b.len()
                     || hj + 1 >= h.len()
                     || b[bi + 1] == h[hj + 1];
-                (fits && same(bi, hj) && next_agrees).then_some((di, dj))
+                (fits && same(bi, hj) && (next_agrees || di == dj))
+                    .then_some((di, dj))
             })
         });
         match resync {

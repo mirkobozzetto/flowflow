@@ -44,7 +44,7 @@ pub fn ReadingBar(
         let clips = clips.read();
         current
             .as_ref()
-            .filter(|m| clips[m.clip].seekable)
+            .filter(|m| clips.get(m.clip).is_some_and(|c| c.seekable))
             .map(|m| (m.clip, f64::from(m.start_ms) / 1000.0))
             .or_else(|| clips.iter().position(|c| c.seekable).map(|i| (i, 0.0)))
     };
@@ -63,6 +63,7 @@ pub fn ReadingBar(
         None => (false, current.as_ref().map_or(0, |m| m.start_ms)),
     };
     let playing = loaded && paused_at.is_none();
+    let timed = loaded || current.as_ref().is_none_or(|m| m.timed);
     // The chapter the audio is in, for the sheet's wave.
     let live = player.playback.read().as_ref().and_then(|p| {
         let clip = clips
@@ -120,10 +121,12 @@ pub fn ReadingBar(
                         haptic("soft");
                         sheet_open.set(true);
                     },
-                    span {
-                        class: "w-10 shrink-0 text-xs tabular-nums font-medium text-ios-orange-dark",
-                        "data-bar": "clock",
-                        "{clock(time_ms)}"
+                    if timed {
+                        span {
+                            class: "w-10 shrink-0 text-xs tabular-nums font-medium text-ios-orange-dark",
+                            "data-bar": "clock",
+                            "{clock(time_ms)}"
+                        }
                     }
                     if let Some(mark) = current {
                         span {

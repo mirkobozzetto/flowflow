@@ -1,0 +1,109 @@
+use super::bar::ReadingBar;
+use super::heading::ChapterHeading;
+use super::scrubber::NoteScrubber;
+use super::{ChapterMark, TimedClip, TEXT_SEGMENT};
+use crate::application::chapters::generate_text_chapters;
+use crate::domain::reading::text_paragraphs;
+use crate::domain::summary::source_hash;
+use crate::infrastructure::persistence::Database;
+use crate::infrastructure::platform::device_log;
+use crate::ui::chat::md_to_html;
+use crate::ui::notes::playback::NotePlayer;
+use dioxus::prelude::*;
+use std::collections::HashSet;
+use std::rc::Rc;
+use std::sync::Arc;
+
+/// A long note without a timed recording: its text paragraphs under chapter
+/// headings, with the pill and the scrubber of a recording, without times.
+#[component]
+pub fn TextReading(
+    content: Signal<String>,
+    local_note_id: Signal<String>,
+    player: NotePlayer,
+    on_edit: EventHandler<()>,
+) -> Element {
+    let db: Signal<Arc<Database>> = use_context();
+    let mut version = use_signal(|| 0u32);
+    let paragraphs = use_memo(move || text_paragraphs(&content()));
+    let hash = use_memo(move || source_hash(&content()));
+    let chapters = use_memo(move || {
+        let _ = version();
+        let id = local_note_id();
+        (!id.is_empty())
+            .then(|| db().text_chapters(&id, &hash()))
+            .flatten()
+    });
+    let no_clips = use_memo(Vec::<TimedClip>::new);
+
+    // Made once per text: on the first opening, then after an edit. Not tied
+    // to this view, so leaving the note does not throw the answer away.
+    let mut tried = use_signal(HashSet::<String>::new);
+    use_effect(move || {
+        let id = local_note_id();
+        let h = hash();
+        if id.is_empty()
+            || chapters.read().is_some()
+            || !tried.write().insert(h.clone())
+        {
+            return;
+        }
+        let paragraphs = paragraphs.read().clone();
+        let db = db();
+        dioxus::core::spawn_forever(async move {
+            match generate_text_chapters(&db, &id, &paragraphs, &h).await {
+                Ok(c) => {
+                    device_log(&format!(
+                        "[chapters] {id}: {} text chapters over {} paragraphs",
+                        c.len(),
+                        paragraphs.len()
+                    ));
+                    if let Ok(mut v) = version.try_write() {
+                        *v += 1;
+                    }
+                }
+                Err(e) => device_log(&format!("[chapters] {id}: {e}")),
+            }
+        });
+    });
+
+    let paragraphs = paragraphs.read();
+    let marks: Rc<[ChapterMark]> = chapters
+        .read()
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .filter(|c| c.start_word < paragraphs.len())
+        .enumerate()
+        .map(|(n, c)| ChapterMark {
+            chapter: c.clone(),
+            clip: 0,
+            start_ms: 0,
+            n,
+            len_ms: 0,
+            timed: false,
+        })
+        .collect();
+    let with_bar = !marks.is_empty();
+
+    rsx! {
+        if with_bar {
+            ReadingBar { marks: marks.clone(), clips: no_clips, player }
+            NoteScrubber { marks: marks.clone() }
+        }
+        div { class: if with_bar { "mt-2" } else { "mt-4" },
+            for (i, text) in paragraphs.iter().enumerate() {
+                div { key: "p{i}",
+                    if let Some(mark) = marks.iter().find(|m| m.chapter.start_word == i).cloned() {
+                        ChapterHeading { mark, first: i == 0 }
+                    }
+                    div {
+                        class: TEXT_SEGMENT,
+                        onclick: move |_| on_edit.call(()),
+                        dangerous_inner_html: md_to_html(text),
+                    }
+                }
+            }
+        }
+    }
+}

@@ -52,7 +52,8 @@ fn a_text_without_sentence_ends_is_still_cut() {
 
 #[test]
 fn written_paragraphs_are_kept() {
-    let text = "Premier paragraphe.\n\nDeuxième paragraphe.\n\n- une liste\n- de deux";
+    let text =
+        "Premier paragraphe.\n\nDeuxième paragraphe.\n\n- une liste\n- de deux";
     assert_eq!(
         text_paragraphs(text),
         vec![

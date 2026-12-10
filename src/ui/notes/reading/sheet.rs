@@ -121,7 +121,11 @@ pub fn ChapterSheet(
                                     } else {
                                         "w-12 shrink-0 pt-0.5 text-xs tabular-nums font-medium text-stone-400"
                                     },
-                                    "{clock(mark.start_ms)}"
+                                    if mark.timed {
+                                        "{clock(mark.start_ms)}"
+                                    } else {
+                                        "{n + 1}"
+                                    }
                                 }
                                 span { class: "flex-1 min-w-0",
                                     span {
@@ -147,8 +151,10 @@ pub fn ChapterSheet(
                                         i {}
                                     }
                                 }
-                                span { class: "shrink-0 pt-0.5 text-xs tabular-nums text-stone-400",
-                                    {t_args(&lang, "reading-minutes", &[("n", &minutes)])}
+                                if mark.timed {
+                                    span { class: "shrink-0 pt-0.5 text-xs tabular-nums text-stone-400",
+                                        {t_args(&lang, "reading-minutes", &[("n", &minutes)])}
+                                    }
                                 }
                             }
                         }
