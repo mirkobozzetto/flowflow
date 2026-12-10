@@ -135,3 +135,142 @@ pub fn chapter_lengths(
         })
         .collect()
 }
+
+/// A text without timings is cut into paragraphs near this many words, the
+/// size of a spoken paragraph between two pauses.
+pub const TEXT_PARAGRAPH_WORDS: usize = 75;
+
+/// A text at least this long reads in paragraphs and chapters even without a
+/// timed recording; a shorter one stays one plain block.
+pub const TEXT_READING_MIN_CHARS: usize = 3_000;
+
+const SENTENCE_ENDS: &[char] = &['.', '!', '?', '\u{2026}'];
+
+/// The paragraphs of a text without timings: the ones it was written with,
+/// a long one cut at the first sentence end past `TEXT_PARAGRAPH_WORDS`
+/// words, or at twice that when no sentence ends. A pasted transcript is
+/// often one single line.
+pub fn text_paragraphs(content: &str) -> Vec<String> {
+    content
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|block| !block.is_empty())
+        .flat_map(|block| {
+            if block.contains('\n')
+                || block.split_whitespace().count() <= TEXT_PARAGRAPH_WORDS * 2
+            {
+                vec![block.to_string()]
+            } else {
+                cut_line(block)
+            }
+        })
+        .collect()
+}
+
+fn cut_line(line: &str) -> Vec<String> {
+    let mut paragraphs = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    for word in line.split_whitespace() {
+        current.push(word);
+        let ends = word.ends_with(SENTENCE_ENDS);
+        if (current.len() >= TEXT_PARAGRAPH_WORDS && ends)
+            || current.len() >= TEXT_PARAGRAPH_WORDS * 2
+        {
+            paragraphs.push(current.join(" "));
+            current.clear();
+        }
+    }
+    if !current.is_empty() {
+        paragraphs.push(current.join(" "));
+    }
+    paragraphs
+}
+
+/// How far ahead the alignment looks for the two texts to meet again after
+/// a word they disagree on.
+const ALIGN_WINDOW: usize = 12;
+
+/// The note's own words (`body`), each with the timing of the same word in
+/// a fresh transcript of its recording (`heard`). A word the transcript does
+/// not have, or hears differently, takes a time between its neighbours, so
+/// the text stays exactly as it is.
+pub fn align_timings(body: &[&str], heard: &[Word]) -> Vec<Word> {
+    let key = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect()
+    };
+    let b: Vec<String> = body.iter().map(|w| key(w)).collect();
+    let h: Vec<String> = heard.iter().map(|w| key(&w.text)).collect();
+    let same = |i: usize, j: usize| !b[i].is_empty() && b[i] == h[j];
+    let mut matched: Vec<Option<usize>> = vec![None; body.len()];
+    let (mut i, mut j) = (0, 0);
+    while i < b.len() && j < h.len() {
+        if same(i, j) {
+            matched[i] = Some(j);
+            i += 1;
+            j += 1;
+            continue;
+        }
+        let resync = (1..=ALIGN_WINDOW * 2).find_map(|sum| {
+            (0..=sum.min(ALIGN_WINDOW)).find_map(|di| {
+                let dj = sum - di;
+                let (bi, hj) = (i + di, j + dj);
+                let fits = dj <= ALIGN_WINDOW && bi < b.len() && hj < h.len();
+                let next_agrees = bi + 1 >= b.len()
+                    || hj + 1 >= h.len()
+                    || b[bi + 1] == h[hj + 1];
+                (fits && same(bi, hj) && next_agrees).then_some((di, dj))
+            })
+        });
+        match resync {
+            Some((di, dj)) => {
+                i += di;
+                j += dj;
+            }
+            None => {
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    let mut words: Vec<Word> = body
+        .iter()
+        .zip(&matched)
+        .map(|(text, m)| match m {
+            Some(j) => Word::new(
+                *text,
+                heard[*j].start_ms,
+                heard[*j].end_ms,
+                heard[*j].confidence,
+            ),
+            None => Word::new(*text, 0, 0, 0.0),
+        })
+        .collect();
+    interpolate(&mut words, &matched);
+    words
+}
+
+/// Spreads each run of unmatched words evenly over the gap between the
+/// matched words around it.
+fn interpolate(words: &mut [Word], matched: &[Option<usize>]) {
+    let mut k = 0;
+    while k < words.len() {
+        if matched[k].is_some() {
+            k += 1;
+            continue;
+        }
+        let run_end = (k..words.len())
+            .find(|&e| matched[e].is_some())
+            .unwrap_or(words.len());
+        let from = if k == 0 { 0 } else { words[k - 1].end_ms };
+        let to = words.get(run_end).map_or(from, |w| w.start_ms).max(from);
+        let step = (to - from) / (run_end - k) as u32;
+        for (n, w) in words[k..run_end].iter_mut().enumerate() {
+            w.start_ms = from + step * n as u32;
+            w.end_ms = w.start_ms + step;
+        }
+        k = run_end;
+    }
+}
