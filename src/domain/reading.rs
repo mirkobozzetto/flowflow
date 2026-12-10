@@ -182,6 +182,36 @@ impl ChaptersAttempt {
     }
 }
 
+/// How one letter of "Les chapitres arrivent…" moves: how much it grows,
+/// how faint its ink gets, and the pace and phase of each, in seconds.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LetterMotion {
+    pub scale: f64,
+    pub breathe_s: f64,
+    pub breathe_offset_s: f64,
+    pub ink: f64,
+    pub ink_s: f64,
+    pub ink_offset_s: f64,
+}
+
+/// A fixed draw per letter, so no two letters move in lockstep and each
+/// keeps its pace from one opening to the next. Growth stays at 2 to 4 %.
+pub fn letter_motion(index: usize) -> LetterMotion {
+    let draw = |k: f64| {
+        let x =
+            ((index as f64 + 1.0) * 12.9898 + k * 78.233).sin() * 43_758.545_3;
+        x - x.floor()
+    };
+    LetterMotion {
+        scale: 1.02 + draw(1.0) * 0.02,
+        breathe_s: 0.98 + draw(2.0) * 0.84,
+        ink: 0.68 + draw(3.0) * 0.22,
+        ink_s: 0.77 + draw(4.0) * 0.98,
+        breathe_offset_s: draw(5.0) * 1.4,
+        ink_offset_s: draw(6.0) * 1.4,
+    }
+}
+
 /// The paragraphs of a text without timings: the ones it was written with,
 /// a long one cut at the first sentence end past `TEXT_PARAGRAPH_WORDS`
 /// words, or at twice that when no sentence ends. A pasted transcript is

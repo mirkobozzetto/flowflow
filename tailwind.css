@@ -1239,7 +1239,7 @@
     isolation: isolate;
 }
 .chapters-glow.is-making {
-    animation: chapters-spin 3.6s linear infinite;
+    animation: chapters-spin 2.5s linear infinite;
 }
 .chapters-glow-halo {
     position: absolute;
@@ -1283,40 +1283,49 @@
     white-space: nowrap;
     color: var(--color-stone-700);
 }
+/* Three clocks per letter: the warm gradient travelling across the words,
+   a 2 to 4 % breath and a faint ink, both paced per letter
+   (domain/reading.rs::letter_motion) so nothing moves in lockstep. */
 .chapters-ch {
-    position: relative;
     display: inline-block;
-    transform-origin: 50% 70%;
-    animation: chapters-grow 2.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-    animation-delay: calc(var(--i) * 55ms);
+    transform-origin: 50% 65%;
+    will-change: transform, opacity;
+    animation:
+        chapters-hue 2.9s ease-in-out infinite,
+        chapters-breathe var(--bd) ease-in-out infinite alternate,
+        chapters-ink var(--od) ease-in-out infinite alternate;
+    animation-delay: calc(var(--i) * 77ms), var(--bdl), var(--odl);
 }
-.chapters-ch::after {
-    content: attr(data-c);
-    position: absolute;
-    inset: 0;
-    color: var(--color-ios-orange-dark);
-    opacity: 0;
-    animation: chapters-warm 2.2s cubic-bezier(0.45, 0, 0.25, 1) infinite;
-    animation-delay: inherit;
-}
-@keyframes chapters-grow {
+@keyframes chapters-hue {
     0%,
-    34%,
+    48%,
     100% {
-        transform: none;
+        color: var(--color-stone-700);
     }
-    15% {
-        transform: translateY(-1.5px) scale(1.16);
+    14% {
+        color: var(--color-ios-red-dark);
+    }
+    24% {
+        color: var(--color-ios-orange-dark);
+    }
+    34% {
+        color: var(--color-ios-orange);
     }
 }
-@keyframes chapters-warm {
-    0%,
-    34%,
-    100% {
-        opacity: 0;
+@keyframes chapters-breathe {
+    from {
+        transform: scale(1);
     }
-    15% {
+    to {
+        transform: scale(var(--s));
+    }
+}
+@keyframes chapters-ink {
+    from {
         opacity: 1;
+    }
+    to {
+        opacity: var(--o);
     }
 }
 .chapters-land {
@@ -1340,7 +1349,6 @@
     }
     .chapters-glow.is-making,
     .chapters-ch,
-    .chapters-ch::after,
     .chapters-land {
         animation: none;
     }

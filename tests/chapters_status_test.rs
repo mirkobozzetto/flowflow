@@ -1,4 +1,27 @@
-use flowflow::domain::reading::{ChaptersAttempt, ChaptersStatus};
+use flowflow::domain::reading::{
+    letter_motion, ChaptersAttempt, ChaptersStatus,
+};
+
+const LETTERS: usize = 40;
+
+#[test]
+fn every_letter_breathes_between_two_and_four_percent() {
+    for i in 0..LETTERS {
+        let m = letter_motion(i);
+        assert!((1.02..=1.04).contains(&m.scale), "{i}: {}", m.scale);
+        assert!((0.98..=1.82).contains(&m.breathe_s), "{i}: {}", m.breathe_s);
+        assert!((0.68..=0.90).contains(&m.ink), "{i}: {}", m.ink);
+        assert!((0.77..=1.75).contains(&m.ink_s), "{i}: {}", m.ink_s);
+        assert!((0.0..=1.4).contains(&m.breathe_offset_s));
+        assert!((0.0..=1.4).contains(&m.ink_offset_s));
+    }
+}
+
+#[test]
+fn a_letter_keeps_its_pace_and_letters_differ() {
+    assert_eq!(letter_motion(3), letter_motion(3));
+    assert_ne!(letter_motion(3).breathe_s, letter_motion(4).breathe_s);
+}
 
 const TEXT: &str = "hash-of-the-text";
 const EDITED: &str = "hash-of-the-edited-text";

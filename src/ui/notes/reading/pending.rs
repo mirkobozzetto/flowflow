@@ -1,22 +1,32 @@
 use crate::application::i18n::t;
+use crate::domain::reading::letter_motion;
 use crate::infrastructure::platform::haptic;
 use crate::ui::AppState;
 use dioxus::prelude::*;
 
 /// The pill in the reading bar's place while a note's chapters are made: a
-/// thin rim turning round it and a wave running through the letters
-/// (styles: tailwind.css, `chapters-*`). After a failure, a short line and
-/// a retry.
+/// thin rim turning round it, a warm gradient crossing the words and each
+/// letter breathing at its own pace (styles: tailwind.css, `chapters-*`).
+/// After a failure, a short line and a retry.
 #[component]
 pub fn PendingBar(failed: bool, on_retry: EventHandler<()>) -> Element {
     let app: AppState = use_context();
     let lang = (app.current_lang)();
     let making = t(&lang, "reading-chapters-making");
-    // One box per letter for the wave; a space alone in its box would collapse.
-    let letters: Vec<(usize, char)> = making
+    // One box per letter, each on its own clock; a space alone in its box
+    // would collapse.
+    let letters: Vec<(usize, char, String)> = making
         .chars()
         .map(|c| if c == ' ' { '\u{a0}' } else { c })
         .enumerate()
+        .map(|(i, c)| {
+            let m = letter_motion(i);
+            let style = format!(
+                "--i: {i}; --s: {:.3}; --bd: {:.2}s; --bdl: -{:.2}s; --o: {:.2}; --od: {:.2}s; --odl: -{:.2}s",
+                m.scale, m.breathe_s, m.breathe_offset_s, m.ink, m.ink_s, m.ink_offset_s
+            );
+            (i, c, style)
+        })
         .collect();
 
     rsx! {
@@ -46,14 +56,8 @@ pub fn PendingBar(failed: bool, on_retry: EventHandler<()>) -> Element {
                             role: "status",
                             aria_label: "{making}",
                             span { class: "chapters-wave text-sm font-medium", aria_hidden: "true",
-                                for (i, c) in letters {
-                                    span {
-                                        key: "{i}",
-                                        class: "chapters-ch",
-                                        style: "--i: {i}",
-                                        "data-c": "{c}",
-                                        "{c}"
-                                    }
+                                for (i, c, style) in letters {
+                                    span { key: "{i}", class: "chapters-ch", style: "{style}", "{c}" }
                                 }
                             }
                         }
