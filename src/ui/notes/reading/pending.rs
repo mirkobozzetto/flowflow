@@ -4,13 +4,20 @@ use crate::ui::AppState;
 use dioxus::prelude::*;
 
 /// The pill in the reading bar's place while a note's chapters are made: a
-/// thin rim turning round it and a light crossing the words (styles:
-/// tailwind.css, `chapters-*`). After a failure, a short line and a retry.
+/// thin rim turning round it and a wave running through the letters
+/// (styles: tailwind.css, `chapters-*`). After a failure, a short line and
+/// a retry.
 #[component]
 pub fn PendingBar(failed: bool, on_retry: EventHandler<()>) -> Element {
     let app: AppState = use_context();
     let lang = (app.current_lang)();
     let making = t(&lang, "reading-chapters-making");
+    // One box per letter for the wave; a space alone in its box would collapse.
+    let letters: Vec<(usize, char)> = making
+        .chars()
+        .map(|c| if c == ' ' { '\u{a0}' } else { c })
+        .enumerate()
+        .collect();
 
     rsx! {
         div {
@@ -38,7 +45,17 @@ pub fn PendingBar(failed: bool, on_retry: EventHandler<()>) -> Element {
                             class: "absolute inset-0 flex items-center justify-center px-5",
                             role: "status",
                             aria_label: "{making}",
-                            span { class: "chapters-shine text-sm font-medium whitespace-nowrap", "{making}" }
+                            span { class: "chapters-wave text-sm font-medium", aria_hidden: "true",
+                                for (i, c) in letters {
+                                    span {
+                                        key: "{i}",
+                                        class: "chapters-ch",
+                                        style: "--i: {i}",
+                                        "data-c": "{c}",
+                                        "{c}"
+                                    }
+                                }
+                            }
                         }
                     }
                 }

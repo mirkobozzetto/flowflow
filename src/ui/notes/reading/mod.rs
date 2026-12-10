@@ -18,6 +18,7 @@ use std::time::Instant;
 mod bar;
 mod heading;
 mod paragraph;
+mod pending;
 mod scrubber;
 mod sheet;
 mod text;
