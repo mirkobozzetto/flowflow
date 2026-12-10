@@ -54,7 +54,12 @@ pub fn use_transcription_watcher(
                         continue;
                     };
                     if let Some(aid) = &audio_id {
-                        let _ = db.set_audio_transcript(aid, &transcript);
+                        if let Err(e) = db.set_audio_transcript(aid, &transcript)
+                        {
+                            crate::infrastructure::platform::device_log(
+                                &format!("[words] {aid}: not stored: {e}"),
+                            );
+                        }
                     }
                     append_transcription_to_note(
                         &db,

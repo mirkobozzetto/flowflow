@@ -20,6 +20,7 @@ pub mod space_repo;
 pub mod summary_repo;
 pub use space_repo::{DbTx, PublishPending};
 pub mod sync_meta;
+pub mod text_chapter_repo;
 pub mod thread_repo;
 
 use rusqlite::{Connection, Transaction, TransactionBehavior};

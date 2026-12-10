@@ -135,6 +135,21 @@ final period.\n\
 - summary: one sentence of at most 20 words saying what is said or decided.\n\
 - Write title and summary in the language the transcript is spoken in.";
 
+pub const CHAPTERS_TEXT_SYSTEM_PROMPT: &str = "\
+You split a long note, often a meeting transcript, into chapters, one per \
+topic.\n\
+The note comes as numbered paragraphs: \"[n] text\".\n\
+Return ONLY this JSON, nothing else:\n\
+{\"chapters\":[{\"start\":1,\"title\":\"...\",\"summary\":\"...\"}]}\n\
+- start: the number of the paragraph where the chapter begins. The first \
+chapter starts at 1, each next one later.\n\
+- A new chapter begins where the note moves to another topic. A chapter \
+usually spans 4 to 12 paragraphs; a short note is one chapter.\n\
+- title: 2 to 6 words naming the topic, specific to this note, no final \
+period.\n\
+- summary: one sentence of at most 20 words saying what is said or decided.\n\
+- Write title and summary in the language the note is written in.";
+
 pub const SUMMARY_SYSTEM_PROMPT: &str = "\
 You summarize a recorded meeting for the people who were in it.\n\
 The note comes as numbered paragraphs: \"[n] m:ss text\", m:ss being where \

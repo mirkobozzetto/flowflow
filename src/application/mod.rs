@@ -52,6 +52,7 @@ pub mod transcribe_audio;
 pub mod transcription_dictionary;
 pub mod transcription_manager;
 pub mod web_search;
+pub mod word_repair;
 
 pub use embed::{
     delete_attachment_embeddings, delete_note_embeddings, drain_purges,

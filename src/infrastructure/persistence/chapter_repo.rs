@@ -117,3 +117,38 @@ impl Database {
         Ok(changed == 1)
     }
 }
+
+impl Database {
+    /// Clips created before `before` (ISO time) that never got a transcript
+    /// stored, have no words row and no transcription pending.
+    pub fn clips_without_transcript(
+        &self,
+        before: &str,
+    ) -> Vec<crate::domain::NoteAudio> {
+        let conn = self.conn();
+        let Ok(mut stmt) = conn.prepare(
+            "SELECT a.id, a.note_id, a.file_path, a.duration_secs,
+                    a.transcription, a.created_at
+             FROM note_audios a
+             WHERE a.transcription IS NULL AND a.created_at < ?1
+               AND NOT EXISTS (SELECT 1 FROM note_audio_words w WHERE w.id = a.id)
+               AND NOT EXISTS (SELECT 1 FROM pending_transcriptions p
+                               WHERE p.audio_id = a.id)
+             ORDER BY a.created_at",
+        ) else {
+            return Vec::new();
+        };
+        stmt.query_map([before], |row| {
+            Ok(crate::domain::NoteAudio {
+                id: row.get(0)?,
+                note_id: row.get(1)?,
+                file_path: row.get(2)?,
+                duration_secs: row.get(3)?,
+                transcription: row.get(4)?,
+                created_at: row.get(5)?,
+            })
+        })
+        .map(|rows| rows.flatten().collect())
+        .unwrap_or_default()
+    }
+}

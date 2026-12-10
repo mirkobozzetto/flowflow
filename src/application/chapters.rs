@@ -1,7 +1,9 @@
 //! Chapters of a recording: its pause paragraphs go to the model numbered and
 //! timed, and the model answers where each topic starts. Anchored on a
 //! paragraph number, a chapter always starts exactly on a paragraph.
-use crate::application::constants::CHAPTERS_SYSTEM_PROMPT;
+use crate::application::constants::{
+    CHAPTERS_SYSTEM_PROMPT, CHAPTERS_TEXT_SYSTEM_PROMPT,
+};
 use crate::application::error::LlmError;
 use crate::application::reminders_extract::extract_json_object;
 use crate::domain::reading::{paragraph_ranges, Chapter, PAUSE_PARAGRAPH_MS};
@@ -72,6 +74,41 @@ async fn ask_and_store(
         .set_audio_chapters(audio_id, words.len(), &chapters)
         .map_err(LlmError::Completion)?;
     Ok(kept.then_some(chapters))
+}
+
+/// Chapters of a note read without timings, on its text `paragraphs`, kept
+/// for the text `source_hash` fingerprints. `start_word` holds the index of
+/// the paragraph a chapter opens.
+pub async fn generate_text_chapters(
+    db: &Database,
+    note_id: &str,
+    paragraphs: &[String],
+    source_hash: &str,
+) -> Result<Vec<Chapter>, LlmError> {
+    let client = LlmClient::from_db(db)?;
+    let numbered: String = paragraphs
+        .iter()
+        .enumerate()
+        .map(|(i, p)| format!("[{}] {}", i + 1, p.replace('\n', " ")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let reply = client
+        .chat_reading(CHAPTERS_TEXT_SYSTEM_PROMPT, &numbered)
+        .await?;
+    let chapters = parse_text_chapters(&reply, paragraphs.len())?;
+    db.set_text_chapters(note_id, source_hash, &chapters)
+        .map_err(LlmError::Completion)?;
+    Ok(chapters)
+}
+
+/// The model's answer for a text of `paragraphs` paragraphs, each chapter
+/// opening on the paragraph index it names.
+pub fn parse_text_chapters(
+    reply: &str,
+    paragraphs: usize,
+) -> Result<Vec<Chapter>, LlmError> {
+    let ranges: Vec<Range<usize>> = (0..paragraphs).map(|i| i..i + 1).collect();
+    parse_chapters(reply, &ranges)
 }
 
 /// The model's answer as chapters. A start outside the paragraphs, or not

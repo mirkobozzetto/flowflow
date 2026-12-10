@@ -32,7 +32,11 @@ pub fn use_transcription_sink(
         // A recording anchors its word timings to its own clip; an import has
         // no `note_audios` row, so only its text is kept.
         if let Some(aid) = &audio_id {
-            let _ = db().set_audio_transcript(aid, &transcript);
+            if let Err(e) = db().set_audio_transcript(aid, &transcript) {
+                crate::infrastructure::platform::device_log(&format!(
+                    "[words] {aid}: not stored: {e}"
+                ));
+            }
             audios_version.set(audios_version() + 1);
         }
         let current = content.peek().clone();

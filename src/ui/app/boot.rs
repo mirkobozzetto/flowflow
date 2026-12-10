@@ -14,6 +14,7 @@ pub fn run_boot_effects(db: &std::sync::Arc<Database>) {
     crate::application::embed::drain_purges_detached();
     // Warm the plan cache off the boot path so the sync Hello can advertise
     // premium (RFC 0026) even before the account page was ever opened.
+    crate::application::word_repair::spawn_repair(db.clone());
     let heal_db = db.clone();
     std::thread::spawn(move || {
         crate::application::account_heal::refresh_account_cache(&heal_db);
