@@ -125,7 +125,9 @@ function start(): boolean {
   let quiet: number | null = null;
   let idle: ReturnType<typeof setTimeout> | undefined;
   let glide = 0;
-  let scrolled = Number.NEGATIVE_INFINITY;
+  // The settle under way, and the last wheel event: the list is moving.
+  let settling: number | null = null;
+  let wheeled = Number.NEGATIVE_INFINITY;
   let wheel: { from: number | null; sum: number } | null = null;
   let drag: {
     y0: number;
@@ -247,11 +249,16 @@ function start(): boolean {
       SETTLE_MAX_MS,
       SETTLE_MIN_MS + Math.abs(to - from) * SETTLE_MS_PER_PX,
     );
+    settling = my;
     const step = (now: number) => {
-      if (glide !== my) return;
+      if (glide !== my) {
+        if (settling === my) settling = null;
+        return;
+      }
       const k = clamp((now - t0) / ms, 0, 1);
       list.scrollTop = k < 1 ? from + (to - from) * (1 - (1 - k) ** 3) : to;
       if (k < 1) requestAnimationFrame(step);
+      else settling = null;
     };
     requestAnimationFrame(step);
   }
@@ -319,7 +326,6 @@ function start(): boolean {
     () => {
       const el = middleRow();
       if (el && num(el) !== focus) setFocus(el, true);
-      if (!drag) scrolled = performance.now();
       arm();
     },
     { passive: true },
@@ -329,6 +335,7 @@ function start(): boolean {
     (e) => {
       if (drag || railing || folding) return;
       glide++;
+      wheeled = performance.now();
       if (!wheel) wheel = { from: focus, sum: 0 };
       wheel.sum += e.deltaY;
       arm();
@@ -341,7 +348,8 @@ function start(): boolean {
     if (folding) return;
     clearTimeout(idle);
     // A finger on a gliding list stops it: that touch is a grab, not a tap.
-    const gliding = performance.now() - scrolled < GLIDING_MS;
+    const gliding =
+      settling !== null || performance.now() - wheeled < GLIDING_MS;
     glide++;
     wheel = null;
     drag = {

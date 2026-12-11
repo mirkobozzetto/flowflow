@@ -64,7 +64,8 @@ function start() {
   let quiet = null;
   let idle;
   let glide = 0;
-  let scrolled = Number.NEGATIVE_INFINITY;
+  let settling = null;
+  let wheeled = Number.NEGATIVE_INFINITY;
   let wheel = null;
   let drag = null;
   function place(b, radius) {
@@ -169,13 +170,19 @@ function start() {
     }
     const t0 = performance.now();
     const ms = Math.min(SETTLE_MAX_MS, SETTLE_MIN_MS + Math.abs(to - from) * SETTLE_MS_PER_PX);
+    settling = my;
     const step = (now) => {
-      if (glide !== my)
+      if (glide !== my) {
+        if (settling === my)
+          settling = null;
         return;
+      }
       const k = clamp((now - t0) / ms, 0, 1);
       list.scrollTop = k < 1 ? from + (to - from) * (1 - (1 - k) ** 3) : to;
       if (k < 1)
         requestAnimationFrame(step);
+      else
+        settling = null;
     };
     requestAnimationFrame(step);
   }
@@ -237,14 +244,13 @@ function start() {
     const el = middleRow();
     if (el && num(el) !== focus)
       setFocus(el, true);
-    if (!drag)
-      scrolled = performance.now();
     arm();
   }, { passive: true });
   list.addEventListener("wheel", (e) => {
     if (drag || railing || folding)
       return;
     glide++;
+    wheeled = performance.now();
     if (!wheel)
       wheel = { from: focus, sum: 0 };
     wheel.sum += e.deltaY;
@@ -254,7 +260,7 @@ function start() {
     if (folding)
       return;
     clearTimeout(idle);
-    const gliding = performance.now() - scrolled < GLIDING_MS;
+    const gliding = settling !== null || performance.now() - wheeled < GLIDING_MS;
     glide++;
     wheel = null;
     drag = {
