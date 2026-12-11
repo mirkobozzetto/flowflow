@@ -55,6 +55,7 @@ class El {
   textContent = "";
   captured = false;
   offsetWidth = 1;
+  getBoundingClientRect: () => Record<string, number> = () => ({});
   constructor(attrs: Record<string, string> = {}) {
     for (const [k, v] of Object.entries(attrs)) this.setAttribute(k, v);
   }
@@ -91,8 +92,12 @@ class El {
       (this.on.get(t) ?? []).filter((g) => g !== f),
     );
   }
+  // Bubbles up to the ancestors, as in the browser.
   fire(t: string, e: Ev = {}): void {
-    for (const f of this.on.get(t) ?? []) f({ target: this, ...e });
+    const ev = { target: this, ...e };
+    for (let el: El | null = this; el; el = el.parent) {
+      for (const f of el.on.get(t) ?? []) f(ev);
+    }
   }
   setPointerCapture(): void {
     this.captured = true;
