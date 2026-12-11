@@ -12,6 +12,8 @@ pub const NOISE_TAG_LEN: usize = 16;
 pub const MAX_PLAINTEXT: usize = MAX_NOISE_MESSAGE - NOISE_TAG_LEN;
 pub const MAX_LOGICAL_MESSAGE: usize = 64 * 1024 * 1024;
 pub const IO_TIMEOUT: Duration = Duration::from_secs(20);
+/// Marks a read the other device cut short by closing the connection.
+pub const HUNG_UP: &str = "the other device hung up";
 
 fn params() -> Result<NoiseParams, SyncError> {
     NOISE_PARAMS
@@ -73,12 +75,27 @@ pub(crate) fn write_frame<W: Write>(
 pub(crate) fn read_frame<R: Read>(r: &mut R) -> Result<Vec<u8>, SyncError> {
     let mut len_buf = [0u8; 2];
     r.read_exact(&mut len_buf)
-        .map_err(|e| SyncError::Transport(format!("frame read len: {e}")))?;
+        .map_err(|e| read_err("frame read len", e))?;
     let len = u16::from_be_bytes(len_buf) as usize;
     let mut data = vec![0u8; len];
     r.read_exact(&mut data)
-        .map_err(|e| SyncError::Transport(format!("frame read: {e}")))?;
+        .map_err(|e| read_err("frame read", e))?;
     Ok(data)
+}
+
+fn read_err(what: &str, e: std::io::Error) -> SyncError {
+    use std::io::ErrorKind::{
+        ConnectionAborted, ConnectionReset, UnexpectedEof,
+    };
+    let hung_up = matches!(
+        e.kind(),
+        UnexpectedEof | ConnectionReset | ConnectionAborted
+    );
+    SyncError::Transport(if hung_up {
+        format!("{what}: {HUNG_UP} ({e})")
+    } else {
+        format!("{what}: {e}")
+    })
 }
 
 fn verify_remote_static(

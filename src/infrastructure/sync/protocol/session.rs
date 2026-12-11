@@ -1,7 +1,9 @@
 use super::apply::{apply_batch, ApplyCtx};
 use super::collect::{collect_batch, collect_full_batch};
 use super::wire::{recv_msg, send_msg, Msg, SyncHint, SyncRow, SyncStats};
-use super::{log, proto_err, sql_err, PROTOCOL_VERSION};
+use super::{
+    hung_up_on_hello, log, proto_err, sql_err, OTHER_VERSION, PROTOCOL_VERSION,
+};
 use crate::infrastructure::persistence::sync_meta::DEVICE_ID_KEY;
 use crate::infrastructure::persistence::Database;
 use crate::infrastructure::sync::transport::{self, SecureChannel};
@@ -218,8 +220,7 @@ fn plan_session(
 ) -> Result<SessionPlan, SyncError> {
     if hello.protocol_version != PROTOCOL_VERSION {
         return Err(proto_err(format!(
-            "protocol version mismatch (peer {}, ours {PROTOCOL_VERSION}): \
-             update the app on both devices",
+            "{OTHER_VERSION} (peer {}, ours {PROTOCOL_VERSION})",
             hello.protocol_version
         )));
     }
@@ -540,7 +541,7 @@ pub fn sync_with_peer_speaking(
         Some(&peer_static),
     )?;
     send_msg(&mut chan, &my_hello(db, peer_device, protocol_version)?)?;
-    let hello = expect_hello(recv_msg(&mut chan)?)?;
+    let hello = expect_hello(recv_msg(&mut chan).map_err(hung_up_on_hello)?)?;
     if hello.device_id != peer_device {
         return Err(proto_err("peer HELLO identity mismatch"));
     }

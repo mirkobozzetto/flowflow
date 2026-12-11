@@ -167,6 +167,7 @@ account-remove-device = Retirer
 account-last-seen = vu {$time}
 account-count = {$n} appareils sur {$cap}
 sync-peer-unreachable = {$name} est injoignable. Ouvre FlowFlow dessus : la synchronisation repartira toute seule.
+sync-peer-other-version = L'autre appareil a une autre version de FlowFlow : mettez à jour les deux
 account-capacity-label = Appareils
 account-members-label = Appareils du compte
 account-this-device = Cet appareil

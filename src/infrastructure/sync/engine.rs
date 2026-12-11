@@ -274,7 +274,7 @@ impl SyncEngine {
                     accept_failures = 0;
                     self.set_activity(SyncActivity::Error {
                         at: local_clock(),
-                        message: e.to_string(),
+                        message: sync_error_message(&self.db, None, &e),
                     });
                     eprintln!("[sync] serve session: {e}");
                     // A refused peer or a torn session must not melt the CPU.
@@ -373,12 +373,11 @@ impl SyncEngine {
                 }
                 Err(e) => {
                     eprintln!("[sync] {}: {e}", peer.device_id);
-                    let message = if is_unreachable(&e) {
-                        unreachable_message(&self.db, peer)
-                    } else {
-                        e.to_string()
-                    };
-                    first_error.get_or_insert(message);
+                    first_error.get_or_insert(sync_error_message(
+                        &self.db,
+                        Some(peer),
+                        &e,
+                    ));
                 }
             }
         }
@@ -428,28 +427,46 @@ fn is_unreachable(e: &super::SyncError) -> bool {
     )
 }
 
-fn unreachable_message(
+// Two devices on different protocol versions: only updating both fixes it.
+fn is_other_version(e: &super::SyncError) -> bool {
+    matches!(
+        e,
+        super::SyncError::Protocol(m) if m.starts_with(protocol::OTHER_VERSION)
+    )
+}
+
+/// What the sync indicator says about a failed session: the user's words
+/// when they can act on it, the exact error otherwise. `peer` is the device
+/// dialed, unknown when the session came in.
+pub fn sync_error_message(
     db: &Database,
-    peer: &crate::infrastructure::persistence::peer_repo::SyncPeer,
+    peer: Option<&crate::infrastructure::persistence::peer_repo::SyncPeer>,
+    e: &super::SyncError,
 ) -> String {
-    let lang = db
-        .get_setting(
+    let lang = || {
+        db.get_setting(
             crate::infrastructure::persistence::settings_repo::LANGUAGE_KEY,
         )
         .filter(|v| !v.is_empty())
-        .unwrap_or_else(
-            crate::infrastructure::platform::detect_system_language,
-        );
-    let name = peer
-        .name
-        .clone()
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| peer.device_id.chars().take(8).collect());
-    crate::application::i18n::t_args(
-        &lang,
-        "sync-peer-unreachable",
-        &[("name", &name)],
-    )
+        .unwrap_or_else(crate::infrastructure::platform::detect_system_language)
+    };
+    match peer {
+        Some(peer) if is_unreachable(e) => {
+            let name =
+                peer.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(
+                    || peer.device_id.chars().take(8).collect(),
+                );
+            crate::application::i18n::t_args(
+                &lang(),
+                "sync-peer-unreachable",
+                &[("name", &name)],
+            )
+        }
+        _ if is_other_version(e) => {
+            crate::application::i18n::t(&lang(), "sync-peer-other-version")
+        }
+        _ => e.to_string(),
+    }
 }
 
 // Opportunistic tombstone GC after every successful session: the session just

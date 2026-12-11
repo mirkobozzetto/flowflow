@@ -26,6 +26,9 @@ pub const MAX_BATCH_BYTES: usize = 16 * 1024 * 1024;
 // their own kind, which a v5 peer refuses as unknown. v7: clip words and
 // chapters travel as two kinds, and a v6 peer keys its words table otherwise.
 pub const PROTOCOL_VERSION: i64 = 7;
+/// Starts every error of two devices on different protocol versions.
+pub const OTHER_VERSION: &str =
+    "the other device runs another protocol version: update the app on both devices";
 
 /// The applier's entity delete, exposed for the test that guards the vector
 /// purge it queues. Nothing in the app calls it directly: a real deletion
@@ -64,6 +67,17 @@ use super::SyncError;
 
 pub(super) fn proto_err(msg: impl Into<String>) -> SyncError {
     SyncError::Protocol(msg.into())
+}
+
+/// A peer on another version refuses the session as soon as it reads our
+/// HELLO and hangs up without a word: that silence is all the caller gets.
+fn hung_up_on_hello(e: SyncError) -> SyncError {
+    match e {
+        SyncError::Transport(m) if m.contains(super::transport::HUNG_UP) => {
+            proto_err(format!("{OTHER_VERSION} (it hung up on our hello)"))
+        }
+        e => e,
+    }
 }
 
 pub(super) fn sql_err(ctx: &str, e: rusqlite::Error) -> SyncError {

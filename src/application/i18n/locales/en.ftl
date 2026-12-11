@@ -167,6 +167,7 @@ account-remove-device = Remove
 account-last-seen = seen {$time}
 account-count = {$n} of {$cap} devices
 sync-peer-unreachable = {$name} is unreachable. Open FlowFlow on it and sync will resume on its own.
+sync-peer-other-version = The other device runs another version of FlowFlow: update both
 account-capacity-label = Devices
 account-members-label = Account devices
 account-this-device = This device

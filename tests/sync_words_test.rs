@@ -1,7 +1,9 @@
 use flowflow::application::chapters::transcribed_here;
 use flowflow::domain::reading::Chapter;
 use flowflow::domain::{NewTextNote, Transcript, Word};
+use flowflow::infrastructure::persistence::settings_repo::LANGUAGE_KEY;
 use flowflow::infrastructure::persistence::Database;
+use flowflow::infrastructure::sync::engine::sync_error_message;
 use flowflow::infrastructure::sync::{peers, protocol};
 use std::net::TcpListener;
 use std::sync::{Arc, Once};
@@ -13,6 +15,8 @@ const BATCH_ROWS: usize = 50;
 const OLD_PROTOCOL: i64 = 6;
 const WORDS_KIND: &str = "note_audio_words";
 const CHAPTERS_KIND: &str = "note_audio_chapters";
+const OTHER_VERSION_FR: &str =
+    "L'autre appareil a une autre version de FlowFlow : mettez à jour les deux";
 
 fn open_db() -> (Arc<Database>, tempfile::TempDir) {
     let dir = tempdir().expect("db tempdir");
@@ -331,6 +335,35 @@ fn an_old_protocol_peer_is_refused_without_consuming_anything() {
         "{refused}"
     );
     assert_eq!((cursors(&db_a), cursors(&db_b)), before);
+}
+
+/// The device that dialed only hears the other one hang up after its HELLO:
+/// it tells the user both apps need updating, not a buffer error.
+#[test]
+fn the_caller_of_a_peer_on_another_version_says_to_update_both() {
+    let (db_a, _da) = open_db();
+    let (db_b, _db) = open_db();
+    let id_a = pair(&db_a, &db_b);
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    let host_db = db_a.clone();
+    let server = std::thread::spawn(move || {
+        protocol::serve_sync_once(&host_db, &listener, BATCH_ROWS, None)
+    });
+
+    let heard = protocol::sync_with_peer_speaking(
+        &db_b,
+        &id_a,
+        "127.0.0.1",
+        port,
+        BATCH_ROWS,
+        OLD_PROTOCOL,
+    )
+    .expect_err("the peer refuses the session");
+    let _ = server.join();
+    db_b.set_setting(LANGUAGE_KEY, "fr").expect("language");
+
+    assert_eq!(sync_error_message(&db_b, None, &heard), OTHER_VERSION_FR);
 }
 
 /// AC4: only the device that transcribed a clip makes its chapters.
