@@ -135,7 +135,9 @@ pub async fn access_token() -> Result<String, AccessError> {
     .map_err(AccessError::Failed)?;
     if matches!(response.status().as_u16(), 400 | 401) {
         let reason = failure("Claude token refresh", response).await;
-        eprintln!("[claude] refresh refused, signing out: {reason}");
+        crate::infrastructure::platform::device_log(&format!(
+            "[claude] refresh refused, signing out: {reason}"
+        ));
         STORE.delete();
         return Err(AccessError::NotConnected);
     }
@@ -150,7 +152,7 @@ pub async fn access_token() -> Result<String, AccessError> {
         .map_err(|error| AccessError::Failed(error.to_string()))?;
     let refreshed = record(tokens, Some(refresh_token));
     STORE.save(&refreshed).map_err(AccessError::Failed)?;
-    eprintln!("[claude] token refreshed");
+    crate::infrastructure::platform::device_log("[claude] token refreshed");
     Ok(refreshed.access_token)
 }
 

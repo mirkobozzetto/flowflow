@@ -1,0 +1,366 @@
+// src/ui/hooks/chapter_wheel.ts
+var CFG = {
+  panelId: "__PANEL__",
+  barId: "__BAR__",
+  chapter: "__CHAPTER__"
+};
+var TOP = -1;
+var END = -2;
+var PANEL_PX = 446;
+var HEAD_PX = 45;
+var BODY_PAD_PX = 14;
+var EDGE_HALF_PX = 22;
+var SIDE_PX = 8;
+var BOTTOM_PX = 104;
+var PILL_RADIUS_PX = 22;
+var PANEL_RADIUS_PX = 28;
+var FOLD_MS = 380;
+var TAP_PX = 6;
+var FLING_MS = 220;
+var VELOCITY_MS = 90;
+var IDLE_MS = 140;
+var GLIDING_MS = 80;
+var SETTLE_MIN_MS = 240;
+var SETTLE_MAX_MS = 520;
+var SETTLE_MS_PER_PX = 0.5;
+var NUDGE_PX = 6;
+var BEAD_HALF_PX = 13;
+var LEAD_PX = 4;
+function find() {
+  const panel = document.getElementById(CFG.panelId);
+  const bar = document.getElementById(CFG.barId);
+  const part = (k) => panel?.querySelector(`[data-wheel="${k}"]`) ?? null;
+  const found = {
+    panel,
+    bar,
+    scrim: document.getElementById(`${CFG.panelId}-scrim`),
+    pill: bar?.querySelector("[data-pill]") ?? null,
+    note: document.querySelector(".note-scroll"),
+    list: part("list"),
+    box: part("box"),
+    lens: part("lens"),
+    rail: part("rail"),
+    bead: part("bead"),
+    bubble: part("bubble"),
+    body: part("body")
+  };
+  return Object.values(found).every(Boolean) ? found : null;
+}
+function start() {
+  const parts = find();
+  if (!parts)
+    return false;
+  const { panel, scrim, bar, pill, note, list, box, lens, rail, bead } = parts;
+  const { bubble, body } = parts;
+  const rows = () => Array.from(list.querySelectorAll("[data-n]"));
+  const rowOf = (n) => list.querySelector(`[data-n="${n}"]`);
+  const slots = () => Array.from(rail.querySelectorAll("[data-slot]"));
+  const num = (el) => Number(el.dataset.n);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const rowAt = (t) => t?.closest?.("[data-n]") ?? null;
+  let focus = null;
+  let railing = false;
+  let folding = false;
+  let quiet = null;
+  let idle;
+  let glide = 0;
+  let settling = null;
+  let wheeled = Number.NEGATIVE_INFINITY;
+  let wheel = null;
+  let drag = null;
+  function place(b, radius) {
+    Object.assign(panel.style, {
+      left: `${b.x}px`,
+      top: `${b.y}px`,
+      width: `${b.w}px`,
+      height: `${b.h}px`,
+      borderRadius: `${radius}px`
+    });
+  }
+  function pillBox() {
+    const r = pill.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  }
+  function text(root, sel, value) {
+    const el = root.querySelector(sel);
+    if (el)
+      el.textContent = value;
+  }
+  const topFor = (el) => el.offsetTop + el.offsetHeight / 2 - list.clientHeight / 2;
+  function middleRow(at = list.scrollTop) {
+    const mid = at + list.clientHeight / 2;
+    let best = null;
+    let gap = Number.POSITIVE_INFINITY;
+    for (const r of rows()) {
+      const d = Math.abs(r.offsetTop + r.offsetHeight / 2 - mid);
+      if (d < gap) {
+        gap = d;
+        best = r;
+      }
+    }
+    return best;
+  }
+  function slotY(n) {
+    const s = rail.querySelector(`[data-slot="${n}"]`);
+    return s ? s.offsetTop + s.offsetHeight / 2 : 0;
+  }
+  function head(n) {
+    const chapters = rows().filter((r2) => num(r2) >= 0);
+    const k = n === TOP ? 0 : n === END ? chapters.length - 1 : n;
+    const r = chapters[k];
+    if (!r)
+      return;
+    text(panel, '[data-head="clock"]', r.dataset.clock ?? "");
+    text(panel, '[data-head="title"]', r.dataset.title ?? "");
+    text(panel, '[data-head="count"]', `${k + 1}/${chapters.length}`);
+  }
+  function jumpNote(n) {
+    if (n === TOP) {
+      note.scrollTop = 0;
+      return;
+    }
+    if (n === END) {
+      note.scrollTop = note.scrollHeight - note.clientHeight;
+      return;
+    }
+    const h = note.querySelector(`[data-chapter="${n}"]`);
+    if (!h)
+      return;
+    note.scrollTop += h.getBoundingClientRect().top - note.getBoundingClientRect().top - bar.offsetHeight + LEAD_PX;
+  }
+  function showBubble(n) {
+    const r = rowOf(n);
+    if (!r)
+      return;
+    text(bubble, '[data-bubble="n"]', n >= 0 ? `${CFG.chapter} ${n + 1}` : "");
+    text(bubble, '[data-bubble="clock"]', r.dataset.clock ?? "");
+    text(bubble, '[data-bubble="title"]', r.dataset.title ?? "");
+    const y = rail.offsetTop + slotY(n) - bubble.offsetHeight / 2;
+    bubble.style.top = `${clamp(y, 0, body.offsetHeight - bubble.offsetHeight)}px`;
+  }
+  function setFocus(el, felt) {
+    const n = num(el);
+    focus = n;
+    for (const r of rows())
+      r.toggleAttribute("data-focus", r === el);
+    lens.style.height = `${el.offsetHeight}px`;
+    for (const s of slots()) {
+      s.toggleAttribute("data-ink", Number(s.dataset.slot) === n);
+    }
+    if (railing)
+      showBubble(n);
+    else
+      bead.style.top = `${slotY(n)}px`;
+    head(n);
+    jumpNote(n);
+    if (felt && quiet !== n)
+      dioxus.send("tick");
+    quiet = null;
+  }
+  function settle(n) {
+    const el = rowOf(n);
+    if (!el || folding)
+      return;
+    const from = list.scrollTop;
+    const to = topFor(el);
+    const my = ++glide;
+    if (Math.abs(to - from) <= 1) {
+      list.scrollTop = to;
+      return;
+    }
+    const t0 = performance.now();
+    const ms = Math.min(SETTLE_MAX_MS, SETTLE_MIN_MS + Math.abs(to - from) * SETTLE_MS_PER_PX);
+    settling = my;
+    const step = (now) => {
+      if (glide !== my) {
+        if (settling === my)
+          settling = null;
+        return;
+      }
+      const k = clamp((now - t0) / ms, 0, 1);
+      list.scrollTop = k < 1 ? from + (to - from) * (1 - (1 - k) ** 3) : to;
+      if (k < 1)
+        requestAnimationFrame(step);
+      else
+        settling = null;
+    };
+    requestAnimationFrame(step);
+  }
+  function rest() {
+    if (focus === null)
+      return;
+    let n = focus;
+    if (wheel && n === wheel.from && Math.abs(wheel.sum) > NUDGE_PX) {
+      const order = rows().map(num);
+      const i = order.indexOf(n) + Math.sign(wheel.sum);
+      n = order[clamp(i, 0, order.length - 1)];
+    }
+    wheel = null;
+    settle(n);
+  }
+  function arm() {
+    clearTimeout(idle);
+    if (!drag && !railing && !folding)
+      idle = setTimeout(rest, IDLE_MS);
+  }
+  function open() {
+    const from = pillBox();
+    place(from, PILL_RADIUS_PX);
+    pill.style.visibility = "hidden";
+    panel.setAttribute("data-shown", "");
+    panel.offsetWidth;
+    const h = Math.min(PANEL_PX, window.innerHeight - from.y - BOTTOM_PX);
+    panel.setAttribute("data-open", "");
+    scrim.setAttribute("data-open", "");
+    place({ x: from.x - SIDE_PX, y: from.y, w: from.w + 2 * SIDE_PX, h }, PANEL_RADIUS_PX);
+    const boxH = h - HEAD_PX - BODY_PAD_PX;
+    box.style.height = `${boxH}px`;
+    list.style.padding = `${boxH / 2 - EDGE_HALF_PX}px 0`;
+    const cur = list.querySelector("[data-current]") ?? rowOf(TOP);
+    if (!cur)
+      return;
+    bead.setAttribute("data-still", "");
+    list.scrollTop = topFor(cur);
+    setFocus(cur, false);
+    bead.offsetWidth;
+    bead.removeAttribute("data-still");
+  }
+  function fold(n) {
+    if (folding)
+      return;
+    folding = true;
+    clearTimeout(idle);
+    glide++;
+    dioxus.send({ pick: n });
+    panel.removeAttribute("data-open");
+    scrim.removeAttribute("data-open");
+    place(pillBox(), PILL_RADIUS_PX);
+    setTimeout(() => {
+      pill.style.visibility = "";
+      dioxus.send("done");
+    }, FOLD_MS);
+  }
+  list.addEventListener("scroll", () => {
+    const el = middleRow();
+    if (el && num(el) !== focus)
+      setFocus(el, true);
+    arm();
+  }, { passive: true });
+  list.addEventListener("wheel", (e) => {
+    if (drag || railing || folding)
+      return;
+    glide++;
+    wheeled = performance.now();
+    if (!wheel)
+      wheel = { from: focus, sum: 0 };
+    wheel.sum += e.deltaY;
+    arm();
+  }, { passive: true });
+  list.addEventListener("pointerdown", (e) => {
+    if (folding)
+      return;
+    clearTimeout(idle);
+    const gliding = settling !== null || performance.now() - wheeled < GLIDING_MS;
+    glide++;
+    wheel = null;
+    drag = {
+      y0: e.clientY,
+      top0: list.scrollTop,
+      moved: gliding,
+      row: rowAt(e.target),
+      hist: [[performance.now(), e.clientY]]
+    };
+  });
+  list.addEventListener("pointermove", (e) => {
+    if (!drag)
+      return;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.abs(dy) > TAP_PX)
+      drag.moved = true;
+    if (drag.moved) {
+      list.setPointerCapture(e.pointerId);
+      list.scrollTop = drag.top0 - dy;
+    }
+    const t = performance.now();
+    drag.hist.push([t, e.clientY]);
+    while (drag.hist.length > 2 && t - drag.hist[0][0] > VELOCITY_MS) {
+      drag.hist.shift();
+    }
+  });
+  function lift(cancelled) {
+    const d = drag;
+    drag = null;
+    if (!d)
+      return;
+    if (!d.moved) {
+      if (!cancelled && d.row)
+        fold(num(d.row));
+      else
+        arm();
+      return;
+    }
+    const [t0, y0] = d.hist[0];
+    const [t1, y1] = d.hist[d.hist.length - 1];
+    const v = t1 > t0 ? (y1 - y0) / (t1 - t0) : 0;
+    const el = middleRow(list.scrollTop - v * FLING_MS);
+    if (el)
+      settle(num(el));
+  }
+  list.addEventListener("pointerup", () => lift(false));
+  list.addEventListener("pointercancel", () => lift(true));
+  function slotAt(y) {
+    const r = rail.getBoundingClientRect();
+    const ss = slots();
+    const i = Math.floor((y - r.top) / r.height * ss.length);
+    return Number(ss[clamp(i, 0, ss.length - 1)].dataset.slot);
+  }
+  function railTo(y) {
+    const r = rail.getBoundingClientRect();
+    const top = clamp(y - r.top, BEAD_HALF_PX, rail.offsetHeight - BEAD_HALF_PX);
+    bead.style.top = `${top}px`;
+    const el = rowOf(slotAt(y));
+    if (el)
+      list.scrollTop = topFor(el);
+  }
+  rail.addEventListener("pointerdown", (e) => {
+    if (folding)
+      return;
+    railing = true;
+    glide++;
+    clearTimeout(idle);
+    wheel = null;
+    quiet = slotAt(e.clientY);
+    rail.setAttribute("data-drag", "");
+    bubble.setAttribute("data-on", "");
+    showBubble(quiet);
+    rail.setPointerCapture(e.pointerId);
+    dioxus.send("down");
+    railTo(e.clientY);
+  });
+  rail.addEventListener("pointermove", (e) => {
+    if (railing)
+      railTo(e.clientY);
+  });
+  function letGo() {
+    if (!railing)
+      return;
+    railing = false;
+    rail.removeAttribute("data-drag");
+    bubble.removeAttribute("data-on");
+    if (focus !== null)
+      bead.style.top = `${slotY(focus)}px`;
+    arm();
+  }
+  rail.addEventListener("pointerup", letGo);
+  rail.addEventListener("pointercancel", letGo);
+  scrim.addEventListener("click", () => fold(null));
+  for (const el of panel.querySelectorAll('[data-wheel="close"]')) {
+    el.addEventListener("click", () => fold(null));
+  }
+  open();
+  return true;
+}
+if (start()) {
+  for (;; )
+    await dioxus.recv();
+}

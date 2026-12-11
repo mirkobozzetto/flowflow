@@ -1,4 +1,5 @@
 use super::boot;
+use crate::application::summary_jobs::SummaryJobs;
 use crate::application::transcription_manager::TranscriptionManager;
 use crate::infrastructure::audio::AudioRecorder;
 use crate::infrastructure::persistence::Database;
@@ -11,6 +12,7 @@ pub struct AppContexts {
     pub engine: Signal<Arc<SyncEngine>>,
     pub recorder: Signal<Arc<Mutex<AudioRecorder>>>,
     pub manager: TranscriptionManager,
+    pub summaries: SummaryJobs,
     pub restore_locked: Signal<bool>,
     pub index_rebuilding: Signal<bool>,
 }
@@ -40,11 +42,14 @@ pub fn use_app_contexts() -> AppContexts {
         m
     });
 
+    let summaries = use_context_provider(SummaryJobs::new);
+
     AppContexts {
         db,
         engine,
         recorder,
         manager,
+        summaries,
         restore_locked,
         index_rebuilding,
     }

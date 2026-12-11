@@ -4,11 +4,24 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 static PROVIDER_LOCK: Mutex<()> = Mutex::const_new(());
+static SEAM: std::sync::Once = std::sync::Once::new();
+
+// These tests rewrite settings: they must never reach the user's own store.
+// Keys then come from the environment.
+fn isolate_store() {
+    SEAM.call_once(|| {
+        let dir = std::env::temp_dir()
+            .join(format!("flowflow-test-provider-{}", std::process::id()));
+        std::env::set_var("FLOWFLOW_DATA_DIR", &dir);
+        std::env::set_var("FLOWFLOW_VECTORDB_PATH", dir.join("vectordb"));
+    });
+}
 
 async fn with_provider<F, T>(provider: Provider, f: F) -> T
 where
     F: std::future::Future<Output = T>,
 {
+    isolate_store();
     let _guard = PROVIDER_LOCK.lock().await;
     let db = Database::open().expect("open db");
     let previous = db.get_setting("llm_provider");
@@ -119,6 +132,7 @@ async fn test_anthropic_agent_with_tools_real() {
 async fn test_anthropic_missing_key_returns_error() {
     use flowflow::application::error::LlmError;
 
+    isolate_store();
     let _guard = PROVIDER_LOCK.lock().await;
     let db = Database::open().expect("open db");
     let prev_provider = db.get_setting("llm_provider");

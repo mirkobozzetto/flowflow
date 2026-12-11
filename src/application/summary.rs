@@ -16,8 +16,9 @@ use serde_json::Value;
 /// Summarize the note as `content` reads now, in the app language `lang`,
 /// and keep it with the note. Without AI consent or a connection this fails
 /// and nothing is stored.
-// ponytail: the whole note in one call (about 15k tokens an hour); chunk by
-// groups of paragraphs if recordings past 2 h hit the context.
+// ponytail: the whole note in one call. A 98 min meeting is 61k characters,
+// about 18k tokens, far inside the reading models' context; chunk by groups
+// of paragraphs if notes ever get several times longer.
 pub async fn summarize_note(
     db: &Database,
     note_id: &str,

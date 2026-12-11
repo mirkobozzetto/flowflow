@@ -1,4 +1,4 @@
-use super::sheet::{ChapterSheet, LIST_ID};
+use super::wheel::ChapterWheel;
 use super::{clock, ChapterMark, TimedClip};
 use crate::application::i18n::t;
 use crate::infrastructure::platform::haptic;
@@ -13,7 +13,7 @@ use std::rc::Rc;
 pub(super) const BAR_ID: &str = "reading-bar";
 
 /// The pill stuck to the top of the note: play and pause from anywhere, the
-/// time, and the chapter under it, which opens the chapter sheet.
+/// time, and the chapter under it, which opens into the chapter wheel.
 ///
 /// Rendered as a direct child of the note's scroller, so it stays stuck down
 /// to the end of the note, not only over the text.
@@ -26,7 +26,7 @@ pub fn ReadingBar(
     let app: AppState = use_context();
     let lang = (app.current_lang)();
     let scroll = use_chapter_scroll(BAR_ID);
-    let mut sheet_open = use_signal(|| false);
+    let mut wheel_open = use_signal(|| false);
 
     let mut reveal = player.reveal;
     use_effect(move || {
@@ -44,7 +44,7 @@ pub fn ReadingBar(
         let clips = clips.read();
         current
             .as_ref()
-            .filter(|m| clips[m.clip].seekable)
+            .filter(|m| clips.get(m.clip).is_some_and(|c| c.seekable))
             .map(|m| (m.clip, f64::from(m.start_ms) / 1000.0))
             .or_else(|| clips.iter().position(|c| c.seekable).map(|i| (i, 0.0)))
     };
@@ -63,7 +63,8 @@ pub fn ReadingBar(
         None => (false, current.as_ref().map_or(0, |m| m.start_ms)),
     };
     let playing = loaded && paused_at.is_none();
-    // The chapter the audio is in, for the sheet's wave.
+    let timed = loaded || current.as_ref().is_none_or(|m| m.timed);
+    // The chapter the audio is in, for the wheel's wave.
     let live = player.playback.read().as_ref().and_then(|p| {
         let clip = clips
             .read()
@@ -83,7 +84,10 @@ pub fn ReadingBar(
             class: "sticky z-10 -mx-4 px-4 pt-3 pb-2 bg-stone-100",
             style: "top: -0.75rem;",
             "data-idle": if loaded { "false" } else { "true" },
-            div { class: "w-full h-11 flex items-center gap-1 pl-1.5 pr-1 rounded-full bg-warm-white border border-stone-200 shadow-card",
+            // The wheel grows out of this pill and hides it while open.
+            div {
+                class: "w-full h-11 flex items-center gap-1 pl-1.5 pr-1 rounded-full bg-warm-white border border-stone-200 shadow-card",
+                "data-pill": "true",
                 if loaded || start.is_some() {
                     button {
                         class: "pressable w-8 h-8 shrink-0 rounded-full bg-ios-orange/80 text-white flex items-center justify-center",
@@ -118,12 +122,15 @@ pub fn ReadingBar(
                     disabled: marks.is_empty(),
                     onclick: move |_| {
                         haptic("soft");
-                        sheet_open.set(true);
+                        scroll.hush(true);
+                        wheel_open.set(true);
                     },
-                    span {
-                        class: "w-10 shrink-0 text-xs tabular-nums font-medium text-ios-orange-dark",
-                        "data-bar": "clock",
-                        "{clock(time_ms)}"
+                    if timed {
+                        span {
+                            class: "w-10 shrink-0 text-xs tabular-nums font-medium text-ios-orange-dark",
+                            "data-bar": "clock",
+                            "{clock(time_ms)}"
+                        }
                     }
                     if let Some(mark) = current {
                         span {
@@ -141,15 +148,17 @@ pub fn ReadingBar(
                 }
             }
         }
-        if sheet_open() {
-            ChapterSheet {
+        if wheel_open() {
+            ChapterWheel {
                 marks: marks.clone(),
                 current: n,
                 live,
                 playing,
-                on_open: move |_| scroll.center(LIST_ID),
                 on_pick: move |target: Spot| scroll.jump(target),
-                on_close: move |_| sheet_open.set(false),
+                on_done: move |_| {
+                    scroll.hush(false);
+                    wheel_open.set(false);
+                },
             }
         }
     }

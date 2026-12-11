@@ -38,12 +38,15 @@ pub fn ClaudeSubscriptionCard(active: Signal<Provider>) -> Element {
     let connect = move |_| match claude_auth::begin_login() {
         Ok(login) => {
             platform::open_url(&login.authorize_url);
+            platform::device_log("[claude] sign-in link opened");
             code.set(String::new());
             refused.set(false);
             connection.set(Connection::Pending(login));
         }
         Err(error) => {
-            eprintln!("[claude] sign-in link failed: {error}");
+            platform::device_log(&format!(
+                "[claude] sign-in link failed: {error}"
+            ));
             refused.set(true);
         }
     };
@@ -55,10 +58,20 @@ pub fn ClaudeSubscriptionCard(active: Signal<Provider>) -> Element {
             return;
         }
         checking.set(true);
+        let pasted = code();
+        platform::device_log(&format!(
+            "[claude] code sent ({} chars, state {})",
+            pasted.trim().len(),
+            if pasted.contains('#') {
+                "pasted"
+            } else {
+                "missing"
+            }
+        ));
         spawn(async move {
             match claude_auth::complete_login(&login, &code()).await {
                 Ok(()) => {
-                    eprintln!("[claude] connected");
+                    platform::device_log("[claude] connected");
                     let _ = chat_source::choose(
                         &db(),
                         Provider::ClaudeSubscription,
@@ -67,7 +80,9 @@ pub fn ClaudeSubscriptionCard(active: Signal<Provider>) -> Element {
                     connection.set(Connection::Connected);
                 }
                 Err(error) => {
-                    eprintln!("[claude] code refused: {error}");
+                    platform::device_log(&format!(
+                        "[claude] code refused: {error}"
+                    ));
                     refused.set(true);
                     connection.set(Connection::Disconnected);
                 }
@@ -77,7 +92,7 @@ pub fn ClaudeSubscriptionCard(active: Signal<Provider>) -> Element {
     };
     let disconnect = move |_| {
         claude_auth::disconnect();
-        eprintln!("[claude] disconnected");
+        platform::device_log("[claude] disconnected");
         let _ =
             chat_source::fall_back_from(&db(), Provider::ClaudeSubscription);
         active.set(chat_source::active(&db()));

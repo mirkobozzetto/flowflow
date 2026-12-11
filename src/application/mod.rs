@@ -10,6 +10,7 @@ pub mod agent_run;
 pub mod agent_selections;
 pub mod ai;
 pub mod approvals;
+pub mod audio_import;
 pub mod authorship;
 pub mod backup;
 pub mod chain;
@@ -43,6 +44,7 @@ pub mod share_inbox;
 pub mod sharing;
 pub mod space;
 pub mod summary;
+pub mod summary_jobs;
 pub mod tagging;
 pub mod titling;
 pub mod tools;
@@ -50,6 +52,7 @@ pub mod transcribe_audio;
 pub mod transcription_dictionary;
 pub mod transcription_manager;
 pub mod web_search;
+pub mod word_repair;
 
 pub use embed::{
     delete_attachment_embeddings, delete_note_embeddings, drain_purges,

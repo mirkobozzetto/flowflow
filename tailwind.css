@@ -1221,6 +1221,297 @@
     display: none;
 }
 
+/* Chapters being made (reading/pending.rs): a 1 px rim turning round the
+   pill, a faint light under it, and a wave through the letters. Only the
+   angle, transforms and opacity move. */
+@property --chapters-angle {
+    syntax: "<angle>";
+    inherits: true;
+    initial-value: 0deg;
+}
+@keyframes chapters-spin {
+    to {
+        --chapters-angle: 360deg;
+    }
+}
+.chapters-glow {
+    position: relative;
+    isolation: isolate;
+}
+.chapters-glow.is-making {
+    animation: chapters-spin 2.5s linear infinite;
+}
+.chapters-glow-halo {
+    position: absolute;
+    inset: 10px 28px;
+    z-index: -1;
+    border-radius: 9999px;
+    opacity: 0;
+    filter: blur(8px);
+    background: conic-gradient(
+        from var(--chapters-angle),
+        var(--color-ios-orange),
+        transparent 30%,
+        transparent 70%,
+        var(--color-ios-orange)
+    );
+    transition: opacity 0.5s;
+}
+.chapters-glow.is-making .chapters-glow-halo {
+    opacity: 0.14;
+}
+.chapters-glow.is-making .chapters-pill {
+    border: 1px solid transparent;
+    background:
+        linear-gradient(var(--color-warm-white), var(--color-warm-white))
+            padding-box,
+        conic-gradient(
+                from var(--chapters-angle),
+                color-mix(in oklab, var(--color-ios-orange) 60%, transparent),
+                color-mix(in oklab, var(--color-ios-orange) 35%, transparent)
+                    16%,
+                var(--color-stone-200) 34%,
+                var(--color-stone-200) 66%,
+                color-mix(in oklab, var(--color-ios-orange) 35%, transparent)
+                    84%,
+                color-mix(in oklab, var(--color-ios-orange) 60%, transparent)
+            )
+            border-box;
+}
+.chapters-wave {
+    display: inline-flex;
+    white-space: nowrap;
+    color: var(--color-stone-700);
+}
+/* Three clocks per letter: the warm gradient travelling across the words,
+   a 2 to 4 % breath and a faint ink, both paced per letter
+   (domain/reading.rs::letter_motion) so nothing moves in lockstep. */
+.chapters-ch {
+    display: inline-block;
+    transform-origin: 50% 65%;
+    will-change: transform, opacity;
+    animation:
+        chapters-hue 2.9s ease-in-out infinite,
+        chapters-breathe var(--bd) ease-in-out infinite alternate,
+        chapters-ink var(--od) ease-in-out infinite alternate;
+    animation-delay: calc(var(--i) * 77ms), var(--bdl), var(--odl);
+}
+@keyframes chapters-hue {
+    0%,
+    48%,
+    100% {
+        color: var(--color-stone-700);
+    }
+    14% {
+        color: var(--color-ios-red-dark);
+    }
+    24% {
+        color: var(--color-ios-orange-dark);
+    }
+    34% {
+        color: var(--color-ios-orange);
+    }
+}
+@keyframes chapters-breathe {
+    from {
+        transform: scale(1);
+    }
+    to {
+        transform: scale(var(--s));
+    }
+}
+@keyframes chapters-ink {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: var(--o);
+    }
+}
+.chapters-land {
+    animation: chapters-land 0.42s cubic-bezier(0.34, 1.45, 0.64, 1) both;
+}
+@keyframes chapters-land {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+        filter: blur(4px);
+    }
+}
+
+/* The chapter wheel (chapter_wheel.ts): the reading pill grows into this
+   glass panel and folds back into it. The list turns under a fixed lens;
+   the rail of chapter numbers keeps its bead on the row under the lens,
+   and held, turns the list itself, a bubble naming the chapter. */
+.chapter-wheel {
+    --wheel-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+    display: none;
+    -webkit-user-select: none;
+    user-select: none;
+    box-shadow:
+        inset 0 1px 0 --alpha(var(--color-warm-white) / 80%),
+        0 0 0 0.5px rgba(0, 0, 0, 0.07),
+        0 18px 48px rgba(0, 0, 0, 0.18);
+    transition:
+        left 420ms var(--wheel-spring),
+        top 420ms var(--wheel-spring),
+        width 420ms var(--wheel-spring),
+        height 420ms var(--wheel-spring),
+        border-radius 420ms var(--wheel-spring);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+    .chapter-wheel {
+        --wheel-spring: linear(0, 0.08, 0.262, 0.475, 0.676, 0.84, 0.958, 1.033, 1.072, 1.083, 1.078, 1.063, 1.046, 1.029, 1.015, 1.004, 0.998, 0.994, 0.993, 0.995, 0.997, 1);
+    }
+}
+.chapter-wheel[data-shown] {
+    display: block;
+}
+.chapter-wheel-inner {
+    opacity: 0;
+    transition: opacity 140ms;
+}
+.chapter-wheel[data-open] .chapter-wheel-inner {
+    opacity: 1;
+    transition: opacity 200ms 80ms;
+}
+.chapter-wheel-scrim {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 300ms;
+}
+.chapter-wheel-scrim[data-open] {
+    opacity: 1;
+    pointer-events: auto;
+}
+.chapter-wheel-box {
+    position: relative;
+    flex: 1;
+}
+.chapter-wheel-list {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: none;
+}
+.chapter-wheel-list::-webkit-scrollbar {
+    display: none;
+}
+.chapter-wheel-lens {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 52px;
+    border-radius: 16px;
+    pointer-events: none;
+    transform: translateY(-50%);
+    background: --alpha(var(--color-warm-white) / 92%);
+    box-shadow:
+        inset 0 1px 0 var(--color-warm-white),
+        0 0 0 0.5px rgba(0, 0, 0, 0.06),
+        var(--shadow-card);
+    transition: height 180ms var(--wheel-spring);
+}
+.chapter-wheel-list .wheel-t {
+    transform-origin: left center;
+    transition: transform 200ms var(--wheel-spring);
+}
+.chapter-wheel-list .wheel-clk {
+    transition: color 120ms;
+}
+.chapter-wheel-list [data-focus] .wheel-t {
+    transform: scale(1.03);
+}
+.chapter-wheel-list [data-focus] .wheel-clk {
+    color: var(--color-ios-orange-dark);
+}
+.chapter-wheel-rail {
+    position: relative;
+    width: 30px;
+    flex: none;
+    margin: 2px 0;
+    border-radius: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    align-items: center;
+    background: --alpha(var(--color-stone-900) / 4%);
+    touch-action: none;
+    cursor: grab;
+    transition:
+        width 200ms var(--wheel-spring),
+        background 200ms,
+        box-shadow 200ms;
+}
+.chapter-wheel-rail[data-drag] {
+    width: 34px;
+    background: --alpha(var(--color-warm-white) / 55%);
+    box-shadow:
+        inset 0 1px 0 --alpha(var(--color-warm-white) / 80%),
+        0 0 0 1px --alpha(var(--color-stone-900) / 8%);
+}
+.chapter-wheel-rail > span {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--color-stone-400);
+    font-variant-numeric: tabular-nums;
+    transition:
+        color 120ms,
+        transform 200ms var(--wheel-spring);
+}
+.chapter-wheel-rail > span[data-ink] {
+    color: var(--color-stone-900);
+    transform: scale(1.18);
+}
+.chapter-wheel-bead {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border-radius: 9999px;
+    box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.2);
+    transition: top 220ms var(--wheel-spring);
+}
+.chapter-wheel-rail[data-drag] .chapter-wheel-bead,
+.chapter-wheel-bead[data-still] {
+    transition: none;
+}
+.chapter-wheel-bubble {
+    position: absolute;
+    right: 44px;
+    top: 0;
+    width: 214px;
+    z-index: 5;
+    padding: 10px 14px 11px;
+    border-radius: 20px;
+    pointer-events: none;
+    background: --alpha(var(--color-warm-white) / 96%);
+    box-shadow:
+        0 0 0 0.5px rgba(0, 0, 0, 0.07),
+        0 12px 32px -12px rgba(0, 0, 0, 0.35);
+    opacity: 0;
+    transform: translateX(8px) scale(0.94);
+    transform-origin: right center;
+    transition:
+        top 140ms var(--wheel-spring),
+        opacity 150ms,
+        transform 220ms var(--wheel-spring);
+}
+.chapter-wheel-bubble[data-on] {
+    opacity: 1;
+    transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .bottom-sheet,
     .bottom-sheet[data-closing],
@@ -1228,5 +1519,15 @@
     .chapter-wave[data-playing] > i {
         animation-duration: 1ms;
         animation-iteration-count: 1;
+    }
+    .chapter-wheel,
+    .chapter-wheel *,
+    .chapter-wheel-scrim {
+        transition-duration: 1ms;
+    }
+    .chapters-glow.is-making,
+    .chapters-ch,
+    .chapters-land {
+        animation: none;
     }
 }

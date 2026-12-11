@@ -1,6 +1,7 @@
-use crate::application::chapters::generate_chapters;
+use crate::application::chapters::{generate_chapters, transcribed_here};
 use crate::domain::reading::{
     chapter_lengths, locate_paragraphs, Chapter, Segment, PAUSE_PARAGRAPH_MS,
+    TEXT_READING_MIN_CHARS,
 };
 use crate::domain::Word;
 use crate::infrastructure::audio;
@@ -17,12 +18,15 @@ use std::time::Instant;
 mod bar;
 mod heading;
 mod paragraph;
+mod pending;
 mod scrubber;
-mod sheet;
+mod text;
+mod wheel;
 use bar::ReadingBar;
 use heading::ChapterHeading;
 use paragraph::TimedParagraph;
 use scrubber::NoteScrubber;
+use text::TextReading;
 
 const TEXT_BOX: &str = "w-full min-h-[300px] p-3 mt-3 rounded-xl border border-stone-300/60 bg-transparent shadow-none text-sm prose prose-sm max-w-none text-stone-900 break-words overflow-x-hidden [&_*]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_pre]:break-words";
 const TEXT_SEGMENT: &str = "prose mb-3 text-[15px] leading-relaxed text-stone-800 break-words overflow-x-hidden [&_*]:[overflow-wrap:anywhere] [&_pre]:whitespace-pre-wrap [&_pre]:break-words";
@@ -47,6 +51,8 @@ struct ChapterMark {
     /// Its rank in the note, the number the scroll script reports.
     n: usize,
     len_ms: u32,
+    /// False for a note read without timings: no clock, no length.
+    timed: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -141,6 +147,7 @@ fn pieces(content: &str, clips: &[TimedClip]) -> Vec<Piece> {
                             start_ms: w.start_ms,
                             n: marked,
                             len_ms: 0,
+                            timed: true,
                         }
                     });
                     next_chapter[audio] += 1;
@@ -211,11 +218,16 @@ pub fn ReadingView(
     });
 
     // Chapters come on their own: right after a transcription, or when a
-    // note transcribed before is opened. One try per transcript and opening,
+    // note transcribed before is opened, on the device that transcribed it;
+    // the others get them through sync. One try per transcript and opening,
     // so a refusal (no AI consent, offline) leaves plain paragraphs.
     let mut tried = use_signal(HashSet::<(String, usize)>::new);
     use_effect(move || {
-        for clip in clips.read().iter().filter(|c| c.chapters.is_none()) {
+        let db_now = db();
+        for clip in clips.read().iter().filter(|c| {
+            c.chapters.is_none()
+                && transcribed_here(&db_now, &c.playback.audio_id)
+        }) {
             let audio_id = clip.playback.audio_id.clone();
             let words = &clip.playback.transcript.words;
             if !tried.write().insert((audio_id.clone(), words.len())) {
@@ -224,17 +236,8 @@ pub fn ReadingView(
             let words = words.clone();
             spawn(async move {
                 let db = db();
-                match generate_chapters(&db, &audio_id, &words).await {
-                    Ok(chapters) => {
-                        device_log(&format!(
-                            "[chapters] {audio_id}: {} chapters",
-                            chapters.len()
-                        ));
-                        chapters_version.set(chapters_version() + 1);
-                    }
-                    Err(e) => {
-                        device_log(&format!("[chapters] {audio_id}: {e}"))
-                    }
+                if generate_chapters(&db, &audio_id, &words).await.is_ok() {
+                    chapters_version.set(chapters_version() + 1);
                 }
             });
         }
@@ -246,6 +249,11 @@ pub fn ReadingView(
         .any(|p| matches!(p, Piece::Paragraph { .. }));
     if !has_timed {
         let body = content();
+        if body.chars().count() >= TEXT_READING_MIN_CHARS {
+            return rsx! {
+                TextReading { content, local_note_id, player, on_edit }
+            };
+        }
         return rsx! {
             div { class: TEXT_BOX, onclick: move |_| on_edit.call(()),
                 if body.trim().is_empty() {

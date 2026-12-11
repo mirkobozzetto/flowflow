@@ -34,8 +34,8 @@ use app::{
     load_consent, load_lang, use_app_contexts, use_history_tracker,
     use_picker_reset_on_view, use_record_deeplink_watcher,
     use_share_align_watcher, use_share_deeplink_watcher,
-    use_share_inbox_watcher, use_space_pull_watcher, use_sync_watcher,
-    use_transcription_watcher, AppContexts, AppRouter,
+    use_share_inbox_watcher, use_space_pull_watcher, use_summary_watcher,
+    use_sync_watcher, use_transcription_watcher, AppContexts, AppRouter,
 };
 
 #[component]
@@ -45,6 +45,7 @@ pub fn App() -> Element {
         engine,
         recorder,
         manager,
+        summaries,
         restore_locked,
         index_rebuilding,
     } = use_app_contexts();
@@ -58,6 +59,7 @@ pub fn App() -> Element {
     });
 
     use_transcription_watcher(manager.clone(), db, engine, app);
+    use_summary_watcher(summaries, app);
     use_sync_watcher(engine, app, restore_locked, index_rebuilding);
     use_picker_reset_on_view(app);
     use_history_tracker(app);

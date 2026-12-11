@@ -28,6 +28,9 @@ pub struct Summary {
     pub questions: Vec<SummaryItem>,
 }
 
+/// Typed text shorter than this reads faster than its summary.
+pub const SUMMARY_MIN_TYPED_CHARS: usize = 1_000;
+
 /// Marks that already close a point; any other ending gets a full stop.
 const SENTENCE_ENDS: &[char] = &['.', '!', '?', '\u{2026}'];
 
@@ -79,4 +82,11 @@ pub fn source_hash(content: &str) -> String {
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect()
+}
+
+/// Whether a note gets the summary button: any recorded note with text, or
+/// typed text long enough to need one.
+pub fn worth_summarizing(content: &str, recorded: bool) -> bool {
+    let chars = content.trim().chars().count();
+    chars > 0 && (recorded || chars >= SUMMARY_MIN_TYPED_CHARS)
 }
