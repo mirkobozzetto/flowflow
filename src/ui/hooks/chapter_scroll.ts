@@ -2,10 +2,9 @@
 //
 // Reports which chapter heading ([data-chapter="n"]) sits under the sticky
 // reading bar (#<barId>) as the note scrolls, and scrolls to a chapter when
-// Rust sends its number (-1 = top of the note, -2 = its end). A string is
-// the id of the chapter list just opened, to center on its [data-current]
-// row, and {audio, word} a word to bring mid-screen (a moment played from
-// the summary): its paragraph carries [data-audio][data-first]. Positions
+// Rust sends its number (-1 = top of the note, -2 = its end), and
+// {audio, word} a word to bring mid-screen (a moment played from the
+// summary): its paragraph carries [data-audio][data-first]. Positions
 // are read with getBoundingClientRect on rAF, so headings that arrive later
 // (chapters are generated after the note opens) need no re-eval.
 //
@@ -21,15 +20,6 @@ const LEAD_PX = 8;
 const TEXT_NODE = 3;
 
 type Reveal = { audio: string; word: number };
-
-// The list opens on the current chapter instead of its top.
-function center(listId: string): void {
-  const list = document.getElementById(listId);
-  const row = list?.querySelector<HTMLElement>("[data-current]");
-  if (!list || !row) return;
-  list.scrollTop =
-    row.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2;
-}
 
 function controller(): ((msg: number | Reveal) => void) | null {
   // The reading view remounts after each edit: drop the previous listener.
@@ -151,7 +141,6 @@ const handle = controller();
 // script returns, and Rust's jumps would then go nowhere.
 while (handle) {
   const msg = await dioxus.recv();
-  if (typeof msg === "string") center(msg);
-  else if (msg && typeof msg === "object") handle(msg as Reveal);
+  if (msg && typeof msg === "object") handle(msg as Reveal);
   else handle(Number(msg));
 }

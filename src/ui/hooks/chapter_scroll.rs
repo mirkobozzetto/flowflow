@@ -22,6 +22,7 @@ pub struct ChapterScroll {
     pub current: Signal<usize>,
     eval: Signal<Option<Eval>>,
     jumped_at: Signal<Option<Instant>>,
+    hushed: Signal<bool>,
 }
 
 impl ChapterScroll {
@@ -43,9 +44,11 @@ impl ChapterScroll {
         self.send(serde_json::json!({ "audio": audio_id, "word": word }));
     }
 
-    /// Scroll the chapter list `list_id` to its `[data-current]` row.
-    pub fn center(&self, list_id: &str) {
-        self.send(list_id);
+    /// No tick for the chapters crossed while `on`: the chapter wheel moves
+    /// the note itself and ticks each row on its own.
+    pub fn hush(&self, on: bool) {
+        let mut hushed = self.hushed;
+        hushed.set(on);
     }
 
     fn send(&self, msg: impl serde::Serialize) {
@@ -64,14 +67,15 @@ pub fn use_chapter_scroll(bar_id: &'static str) -> ChapterScroll {
     let mut current = use_signal(|| 0usize);
     let mut eval: Signal<Option<Eval>> = use_signal(|| None);
     let jumped_at: Signal<Option<Instant>> = use_signal(|| None);
+    let hushed = use_signal(|| false);
     use_future(move || async move {
         let mut channel = dioxus::document::eval(&build_chapter_scroll(bar_id));
         eval.set(Some(channel));
         // The first report only says where the note opened.
         let mut first = true;
         while let Ok(n) = channel.recv::<usize>().await {
-            let quiet =
-                jumped_at.peek().is_some_and(|t| t.elapsed() < JUMP_QUIET);
+            let quiet = *hushed.peek()
+                || jumped_at.peek().is_some_and(|t| t.elapsed() < JUMP_QUIET);
             if !first && !quiet && n != *current.peek() {
                 haptic("selection");
             }
@@ -83,5 +87,6 @@ pub fn use_chapter_scroll(bar_id: &'static str) -> ChapterScroll {
         current,
         eval,
         jumped_at,
+        hushed,
     }
 }
