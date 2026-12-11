@@ -2,7 +2,7 @@ use super::bar::ReadingBar;
 use super::heading::ChapterHeading;
 use super::pending::PendingBar;
 use super::scrubber::NoteScrubber;
-use super::{ChapterMark, TimedClip, TEXT_SEGMENT};
+use super::{ChapterMark, TimedClip, PAINTED_JS, TEXT_SEGMENT};
 use crate::application::chapters::generate_text_chapters;
 use crate::domain::reading::{
     text_paragraphs, ChaptersAttempt, ChaptersStatus,
@@ -16,6 +16,7 @@ use dioxus::prelude::*;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 /// A long note without a timed recording: its text paragraphs under chapter
 /// headings, with the pill and the scrubber of a recording, without times.
@@ -38,6 +39,28 @@ pub fn TextReading(
             .flatten()
     });
     let no_clips = use_memo(Vec::<TimedClip>::new);
+
+    // That the pill and its chapters show on this device, and how fast, in
+    // the device log: the proof on a Mac nobody drives.
+    let created = use_hook(Instant::now);
+    use_effect(move || {
+        let count = paragraphs.read().len();
+        let Some(shown) = chapters
+            .read()
+            .as_ref()
+            .map(|c| c.iter().filter(|c| c.start_word < count).count())
+        else {
+            return;
+        };
+        let id = local_note_id.peek().clone();
+        spawn(async move {
+            let _ = document::eval(PAINTED_JS).await;
+            device_log(&format!(
+                "[reading] {id}: {count} text paragraphs, {shown} chapters shown in {} ms",
+                created.elapsed().as_millis()
+            ));
+        });
+    });
 
     // Made once per text: on the first opening, after an edit, or on a retry.
     // Not tied to this view, so leaving the note does not throw the answer
