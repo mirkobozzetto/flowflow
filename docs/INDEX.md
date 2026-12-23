@@ -11,7 +11,8 @@
 
 ## 02 Architecture
 
-- [CLAUDE.md](../CLAUDE.md) - the living architecture reference: modules, data entities, pipelines, stack versions
+- [architecture.md](architecture.md) - the living architecture reference: modules, data entities, pipelines, styling
+- [CLAUDE.md](../CLAUDE.md) - constraints, working method, commands, stack versions
 - [Brainstorm](brainstorm/) - deep dives and explorations (system audio, imports)
 
 ## 03 Dev guides
